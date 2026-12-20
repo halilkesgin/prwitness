@@ -41,8 +41,10 @@ describe("readProvenance", () => {
     expect(p).toMatchObject({ commits: 2, aiCommits: 1, agents: ["Claude"], addedLines: 5, aiLines: null });
     expect(describeProvenance(p)).toBe("1 of 2 commits by AI (Claude) · from commit trailers; no Git AI notes");
 
+    // A note is a commit too, so it needs an identity: CI runners have none configured.
     execFileSync("git", ["notes", "--ref=ai", "add", "-m", "c.ts\n  s_aaaaaaaaaaaaaa::t_bbbbbbbbbbbbbb 1-3\n---\n{}", ai], {
       cwd: repo.dir,
+      env: { ...process.env, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" },
     });
     expect(readProvenance(repo.dir, base, ai)).toMatchObject({ aiLines: null, note: "commit trailers; Git AI notes on 1 of 2 commits" });
     expect(readProvenance(repo.dir, `${ai}~1`, ai)).toMatchObject({ commits: 1, aiLines: 3, addedLines: 3 });
