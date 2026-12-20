@@ -19,7 +19,7 @@ F2 ⚠ events sql_queries +50 (1 → 51, noise ±0.5) more: 50× select name, ci
 details: prwitness show F1 · full report: prwitness report --format md
 ```
 
-> **Status:** pre-release. It works end to end on Next.js App Router apps with Postgres. Not on npm yet. Run it from source (below).
+> **Status:** early (0.x). It works end to end on Next.js App Router apps with Postgres. Install it from npm (`npx prwitness init`) or run it from source (below).
 
 ## Contents
 
@@ -73,7 +73,7 @@ Requirements today: a Next.js App Router app, `npm`/`pnpm`/`yarn`/`bun`, and (fo
 
 ```bash
 cd your-app
-npx prwitness@next init
+npx prwitness init
 ```
 
 `init` writes `.prwitness/config.yaml`, adds `.prwitness/runs/` to `.gitignore`, and installs the agent skills. It also downloads the headless Chromium that PRWitness's Playwright version needs, once per machine (about 30 seconds). `verify` does the same before any build if the browser is missing. On Linux the browser also needs system libraries; if they're missing, PRWitness prints the `sudo` command to install them. Then:
