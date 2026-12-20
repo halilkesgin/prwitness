@@ -1,8 +1,7 @@
 import pg from "pg";
-import { type Browser, chromium, type Page, type Request } from "playwright";
+import type { Browser, Page, Request } from "playwright";
+import { launchChromium } from "./browser.js";
 import type { Flow } from "./config.js";
-import { UserError } from "./config.js";
-import { SANDBOX_HINT } from "./proc.js";
 import { redact } from "./redact.js";
 
 import type { Sample } from "./schema.js";
@@ -94,12 +93,8 @@ export class Measurer {
   constructor(private adminUrl?: string) {}
 
   async open(): Promise<void> {
-    try {
-      this.browser = await chromium.launch();
-      this.browserVersion = `chromium ${this.browser.version()}`;
-    } catch (e) {
-      throw new UserError(chromiumError((e as Error).message));
-    }
+    this.browser = (await launchChromium()).browser;
+    this.browserVersion = `chromium ${this.browser.version()}`;
     if (!this.adminUrl) {
       this.sqlUnavailable = "no database configured";
       return;
@@ -235,14 +230,6 @@ export class Measurer {
     this.oidCache.set(name, rows[0].oid);
     return rows[0].oid;
   }
-}
-
-/** A missing browser and a browser the OS won't start need different fixes; Playwright reports both the same way. */
-export function chromiumError(message: string): string {
-  const first = message.split("\n")[0] ?? "";
-  if (/Executable doesn't exist|npx playwright install/.test(message))
-    return `Chromium is not installed. Run: npx playwright install chromium\n${first}`;
-  return `Chromium is installed but could not start. ${SANDBOX_HINT}\n${first}`;
 }
 
 /** After load, React (if any) has registered with the hook. Hydration that never finishes is not a failed visit. */

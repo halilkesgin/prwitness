@@ -2,6 +2,7 @@ import { rmSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { analyzeFlow, applyIntent, assignIds, FLAGGED, type FlowSamples, intentFlows, testEditFindings } from "./analyze.js";
+import { ensureChromium } from "./browser.js";
 import { type Config, type Flow, loadConfig, loadIntent, UserError } from "./config.js";
 import { CoverageRecorder, executedSources, loadCoverageMap, saveCoverageMap } from "./coverage.js";
 import { changedFiles, type Revision, resolveRef, snapshotWorkingTree } from "./git.js";
@@ -55,6 +56,7 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
 
   if (flows.length) {
     const measurer = new Measurer(config.database?.adminUrl);
+    await ensureChromium();
     try {
       const pBase = await prepare(repo, config, "base", base);
       const pHead = await prepare(repo, config, "head", head);

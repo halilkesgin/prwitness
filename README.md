@@ -52,7 +52,6 @@ Try it on the bundled example app. You need Node.js 22+, git, and PostgreSQL 14+
 ```bash
 git clone https://github.com/halilkesgin/prwitness.git && cd prwitness
 npm install
-npx playwright install chromium
 
 npm run db:start      # local Postgres on :54329 with pg_stat_statements, data in .dev/
 npm run example       # builds the CLI and creates .dev/events-app with scenario branches
@@ -75,10 +74,9 @@ Requirements today: a Next.js App Router app, `npm`/`pnpm`/`yarn`/`bun`, and (fo
 ```bash
 cd your-app
 npx prwitness@next init
-npx playwright install chromium   # once per machine
 ```
 
-`init` writes `.prwitness/config.yaml`, adds `.prwitness/runs/` to `.gitignore`, and installs the agent skills. Then:
+`init` writes `.prwitness/config.yaml`, adds `.prwitness/runs/` to `.gitignore`, and installs the agent skills. It also downloads the headless Chromium that PRWitness's Playwright version needs, once per machine (about 30 seconds). `verify` does the same before any build if the browser is missing. On Linux the browser also needs system libraries; if they're missing, PRWitness prints the `sudo` command to install them. Then:
 
 1. Point `database.admin_url` at your local Postgres and set `database.seed` so both versions start with the same data.
 2. Give every flow a `ready` selector that appears only when real content is visible. The simplest way is to add `data-prwitness-ready="true"` to the element, and `data-prwitness-ready="empty"` to the empty state ("No events yet"). A visit that ends in the empty state is reported instead of being timed as fast content, and a match inside `aria-busy="true"` (a loading skeleton) does not count as ready.
@@ -173,7 +171,7 @@ must_not_change:
 | `prwitness impact [--base ref] [--head ref]`                                                                                     | Which flows a change affects, without running anything     |
 | `prwitness intent check <file>`                                                                                                  | Validate an intent file                                    |
 
-Progress messages appear only in an interactive terminal. Set `PRWITNESS_VERBOSE=1` to force them and `PRWITNESS_DEBUG=1` for stack traces. Worktrees and build caches live in `~/.cache/prwitness` (`PRWITNESS_CACHE_DIR` to change).
+Progress messages appear only in an interactive terminal. Set `PRWITNESS_VERBOSE=1` to force them and `PRWITNESS_DEBUG=1` for stack traces. Worktrees and build caches live in `~/.cache/prwitness` (`PRWITNESS_CACHE_DIR` to change). Set `PRWITNESS_NO_BROWSER_DOWNLOAD=1` to turn off the automatic Chromium download; PRWitness then prints the exact install command instead.
 
 ## Coding agents
 

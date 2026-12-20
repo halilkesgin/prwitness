@@ -53,11 +53,3 @@ describe("loadIntent", () => {
     expect(() => load("change: x\nexpect:\n  - flow: a\n    request: GET /x\n    change: increase\n")).toThrow(UserError);
   });
 });
-
-describe("chromiumError", () => {
-  it("tells a missing browser apart from one the OS won't start", async () => {
-    const { chromiumError } = await import("../src/measure.js");
-    expect(chromiumError("browserType.launch: Executable doesn't exist at /x\n...")).toMatch(/not installed. Run: npx playwright install/);
-    expect(chromiumError("browserType.launch: Target page, context or browser has been closed")).toMatch(/could not start.*sandbox/);
-  });
-});

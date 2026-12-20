@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Command, Option } from "commander";
+import { ensureChromium } from "./browser.js";
 import { loadConfig, loadIntent, UserError } from "./config.js";
 import { loadCoverageMap } from "./coverage.js";
 import { changedFiles, repoRoot, resolveRef, snapshotWorkingTree } from "./git.js";
@@ -31,12 +32,18 @@ program
   .command("init")
   .description("create .prwitness/config.yaml and install agent skills in this repo")
   .option("--force", "overwrite existing files")
-  .action((opts: { force?: boolean }) => {
+  .action(async (opts: { force?: boolean }) => {
     const repo = repoRoot(process.cwd());
     const result = init(repo, opts);
     for (const f of result.written) console.log(`+ ${f}`);
     for (const f of result.skipped) console.log(`= ${f}`);
     for (const n of result.notes) console.log(`! ${n}`);
+    // Setup should not fail on the browser: verify checks it again before any build.
+    try {
+      if (await ensureChromium()) console.log("+ Chromium (downloaded once per machine)");
+    } catch (e) {
+      console.log(`! Chromium: ${(e as Error).message.split("\n")[0]}`);
+    }
     console.log("\nNext: review .prwitness/config.yaml, then run: prwitness verify");
   });
 
