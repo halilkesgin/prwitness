@@ -85,12 +85,12 @@ Still open from the MVP plan:
 ## V1 — Teams (March – April 2027)
 
 - [ ] GitHub Action that comments the Markdown report on pull requests.
-- [ ] Risk tiers from git history: change frequency, co-changing files, reverts and hotfixes.
-- [ ] Read AI provenance: Agent Trace, Git AI notes, commit trailers.
-- [ ] `policy.yaml`: evidence required per risk tier.
+- [x] Risk tiers from git history: change frequency, co-changing files, reverts and hotfixes.
+- [x] Read AI provenance: Git AI notes and commit trailers (Agent Trace defines no storage location yet).
+- [x] `policy.yaml`: evidence required per risk tier (more rounds, all flows).
 - [ ] Function benchmarks with Tinybench for pure functions in changed files.
-- [ ] `bisect-regression` skill: when did this break or get slower?
-- [ ] Flow steps: click, fill, login.
+- [x] `bisect-regression` skill (`prwitness-bisect`): when did this break or get slower?
+- [x] Flow steps: click, fill, login.
 - [ ] Install tests for Cursor, Gemini CLI and Copilot. Confirm Antigravity support.
 
 ## V2 — Expansion (May 2027 onwards)

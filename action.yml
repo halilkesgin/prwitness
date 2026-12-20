@@ -1,0 +1,152 @@
+name: PRWitness
+description: Run the base and head of a pull request side by side and comment what changed in real behavior.
+author: The PRWitness Authors
+branding:
+  icon: eye
+  color: orange
+
+inputs:
+  version:
+    description: prwitness version on npm to run.
+    default: latest
+  base:
+    description: Base git ref or SHA. Defaults to the pull request's base commit (check out with fetch-depth 0).
+    default: ${{ github.event.pull_request.base.sha }}
+  head:
+    description: Head git ref or SHA.
+    default: HEAD
+  intent:
+    description: Intent YAML file to check the changes against, relative to working-directory.
+    default: ""
+  args:
+    description: Extra arguments for `prwitness verify`, for example `--rounds 10 --all-flows`.
+    default: ""
+  working-directory:
+    description: Directory of the app (where .prwitness/config.yaml lives).
+    default: .
+  comment:
+    description: Post the report as a pull request comment, updated in place on later runs.
+    default: "true"
+  fail-on-findings:
+    description: Fail the step when PRWitness reports findings (exit code 1). Setup errors always fail.
+    default: "true"
+  install-deps:
+    description: Install the system libraries Chromium needs (Linux runners, uses sudo apt-get).
+    default: "true"
+  github-token:
+    description: "Token used to post the comment. Needs `pull-requests: write`."
+    default: ${{ github.token }}
+  cli:
+    description: Path to a built prwitness `dist/cli.js` to run instead of the npm package (for testing PRWitness itself).
+    default: ""
+
+outputs:
+  result:
+    description: pass, fail (findings) or error (PRWitness could not run).
+    value: ${{ steps.verify.outputs.result }}
+  report:
+    description: Path to the Markdown report (or the error) that was commented.
+    value: ${{ steps.verify.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install PRWitness
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        CLI: ${{ inputs.cli }}
+        INSTALL_DEPS: ${{ inputs.install-deps }}
+      run: |
+        set -euo pipefail
+        if [ -n "$CLI" ]; then
+          js="$(realpath "$CLI")"
+        else
+          npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/prwitness" "prwitness@$VERSION" >/dev/null
+          js="$RUNNER_TEMP/prwitness/node_modules/prwitness/dist/cli.js"
+        fi
+        echo "PRWITNESS_JS=$js" >> "$GITHUB_ENV"
+        node "$js" --version
+        # The browser itself is downloaded by prwitness; its system libraries need root, so they are installed here,
+        # with the Playwright that prwitness itself uses so the versions match.
+        if [ "$INSTALL_DEPS" = "true" ] && [ "$RUNNER_OS" = "Linux" ]; then
+          playwright="$(node -p "require('path').dirname(require.resolve('playwright/package.json', { paths: [require('path').dirname('$js')] }))")"
+          sudo "$(command -v node)" "$playwright/cli.js" install-deps chromium >/dev/null
+        fi
+
+    - name: Run prwitness verify
+      id: verify
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        BASE: ${{ inputs.base }}
+        HEAD_REF: ${{ inputs.head }}
+        INTENT: ${{ inputs.intent }}
+        ARGS: ${{ inputs.args }}
+      run: |
+        # Actions runs bash with -e; prwitness exits 1 on findings and 2 on setup errors, and both must be reported.
+        set +e -uo pipefail
+        if [ -z "$BASE" ]; then
+          echo "::error::PRWitness: no base ref. Set the 'base' input, or run on a pull_request event."
+          exit 1
+        fi
+        report="$RUNNER_TEMP/prwitness-report.md"
+        errors="$RUNNER_TEMP/prwitness-stderr.txt"
+        cmd=(node "$PRWITNESS_JS" verify --base "$BASE" --head "$HEAD_REF" --format md)
+        [ -n "$INTENT" ] && cmd+=(--intent "$INTENT")
+        # shellcheck disable=SC2206 # extra arguments are meant to split on spaces
+        [ -n "$ARGS" ] && cmd+=($ARGS)
+        "${cmd[@]}" > "$report.body" 2> "$errors"
+        code=$?
+        case "$code" in
+          0) result=pass ;;
+          1) result=fail ;;
+          *) result=error ;;
+        esac
+        {
+          echo "<!-- prwitness -->"
+          if [ "$result" = error ]; then
+            # A run that failed is reported, never hidden.
+            echo "### PRWitness could not run"
+            echo
+            echo '```text'
+            tail -n 40 "$errors"
+            echo '```'
+          else
+            # GitHub rejects comments over 65,536 characters.
+            head -c 60000 "$report.body"
+          fi
+          echo
+          echo "<sub>[PRWitness](https://github.com/halilkesgin/prwitness) · base \`${BASE:0:12}\` vs head \`${HEAD_REF:0:12}\` · [run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)</sub>"
+        } > "$report"
+        cat "$report" >> "$GITHUB_STEP_SUMMARY"
+        echo "result=$result" >> "$GITHUB_OUTPUT"
+        echo "report=$report" >> "$GITHUB_OUTPUT"
+        echo "PRWitness: $result (exit $code)"
+
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event.pull_request.number
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR: ${{ github.event.pull_request.number }}
+        REPORT: ${{ steps.verify.outputs.report }}
+      run: |
+        set -uo pipefail
+        # One comment per pull request, updated in place, so repeated pushes don't pile up comments.
+        id="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate \
+          --jq '.[] | select(.body | startswith("<!-- prwitness -->")) | .id' | tail -n 1)"
+        if [ -n "$id" ]; then
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@"$REPORT" >/dev/null
+        else
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@"$REPORT" >/dev/null
+        fi || echo "::warning::PRWitness could not comment (pull requests from forks get a read-only token). The report is in the job summary."
+
+    - name: Set the result
+      shell: bash
+      env:
+        RESULT: ${{ steps.verify.outputs.result }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail-on-findings }}
+      run: |
+        if [ "$RESULT" = error ]; then echo "::error::PRWitness could not run. See the report above."; exit 1; fi
+        if [ "$RESULT" = fail ] && [ "$FAIL_ON_FINDINGS" = "true" ]; then echo "::error::PRWitness found changes. See the report."; exit 1; fi

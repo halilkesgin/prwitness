@@ -19,7 +19,7 @@ F2 ⚠ events sql_queries +50 (1 → 51, noise ±0.5) more: 50× select name, ci
 details: prwitness show F1 · full report: prwitness report --format md
 ```
 
-> **Status:** pre-release. It works end to end on Next.js App Router apps with Postgres. Not on npm yet. Run it from source (below).
+> **Status:** early (0.x). It works end to end on Next.js App Router apps with Postgres. Install it from npm (`npx prwitness init`) or run it from source (below).
 
 ## Contents
 
@@ -28,7 +28,9 @@ details: prwitness show F1 · full report: prwitness report --format md
 - [Using it in your app](#using-it-in-your-app)
 - [Configuration](#configuration)
 - [Intents](#intents)
+- [Authorship and risk](#authorship-and-risk)
 - [Commands](#commands)
+- [GitHub Action](#github-action)
 - [Coding agents](#coding-agents)
 - [What it is not](#what-it-is-not)
 - [Limitations](#limitations)
@@ -52,7 +54,6 @@ Try it on the bundled example app. You need Node.js 22+, git, and PostgreSQL 14+
 ```bash
 git clone https://github.com/halilkesgin/prwitness.git && cd prwitness
 npm install
-npx playwright install chromium
 
 npm run db:start      # local Postgres on :54329 with pg_stat_statements, data in .dev/
 npm run example       # builds the CLI and creates .dev/events-app with scenario branches
@@ -74,11 +75,10 @@ Requirements today: a Next.js App Router app, `npm`/`pnpm`/`yarn`/`bun`, and (fo
 
 ```bash
 cd your-app
-npx prwitness@next init
-npx playwright install chromium   # once per machine
+npx prwitness init
 ```
 
-`init` writes `.prwitness/config.yaml`, adds `.prwitness/runs/` to `.gitignore`, and installs the agent skills. Then:
+`init` writes `.prwitness/config.yaml`, adds `.prwitness/runs/` to `.gitignore`, and installs the agent skills. It also downloads the headless Chromium that PRWitness's Playwright version needs, once per machine (about 30 seconds). `verify` does the same before any build if the browser is missing. On Linux the browser also needs system libraries; if they're missing, PRWitness prints the `sudo` command to install them. Then:
 
 1. Point `database.admin_url` at your local Postgres and set `database.seed` so both versions start with the same data.
 2. Give every flow a `ready` selector that appears only when real content is visible. The simplest way is to add `data-prwitness-ready="true"` to the element, and `data-prwitness-ready="empty"` to the empty state ("No events yet"). A visit that ends in the empty state is reported instead of being timed as fast content, and a match inside `aria-busy="true"` (a loading skeleton) does not count as ready.
@@ -122,6 +122,16 @@ flows:
     from: /
     link: 'a[href="/events"]'          # default: a link to `path`
     prefetch: false                    # default true; false blocks Next.js router prefetches
+  - id: account
+    path: /account
+    before:                            # not measured: runs first in the same browser
+      - goto: /login
+      - fill: "#email"
+        value: demo@example.com
+      - fill: "#password"
+        value: ${DEMO_PASSWORD}        # read from the environment; a missing variable is an error
+      - click: 'button[type="submit"]'
+      - wait: '[data-user-menu]'
 
 runs:
   rounds: 15                         # measured rounds per arm
@@ -132,6 +142,8 @@ thresholds:
 ```
 
 Errors point at the line: `.prwitness/config.yaml:3 app: Unrecognized key: "buld"`.
+
+**Steps behind a login or a form.** `before` steps run in the flow's own browser before every measured visit and are never timed. A step is one of `goto: /path`, `click: selector`, `fill: selector` with `value`, `press: selector` with `key` (for example `Enter`), and `wait: selector`. Cookies they set are kept. For a first visit, the HTTP cache is cleared after them, so the page is still measured cold. Write secrets as `${ENV_VAR}` rather than in the file. A failing step fails the visit and names the step (`before step 3 (click …) failed`); its value is never printed. To reuse a login across flows, use a YAML anchor (`before: &login [...]`, then `before: *login`). With `visit: navigate`, `from` can be left out when the steps already end on the start page, for example after filling in a search form, with `link` pointing at the submit button. Pages the steps open count toward impact analysis, so a change to the login page reruns these flows.
 
 ## Intents
 
@@ -161,6 +173,35 @@ must_not_change:
 | `review`      | Needs a human: failed runs, edited test assertions      |
 | `changed`     | Changed, and no intent was given                        |
 
+## Authorship and risk
+
+The Markdown and JSON reports say how much of the change AI wrote, read only from what tools leave in git:
+
+- **Commit trailers:** `Co-authored-by`, `Assisted-by` or `Generated-by` naming an agent (Claude, Copilot, Cursor, Codex, Gemini and others), and "Generated with …" lines.
+- **[Git AI](https://github.com/git-ai-project/git-ai) notes** (`refs/notes/ai`): AI-written lines per file. The line count is shown only when every commit in the range has a note, because a partial count would understate the share.
+
+[Agent Trace](https://agent-trace.dev/) records are not read yet: the spec leaves storage to each tool, so there is no standard place to find them. Nothing is guessed from the code. "No AI authorship recorded" means none was recorded, not that a person wrote it. Uncommitted changes have no authorship. Authorship never affects pass or fail.
+
+The **risk tier** (low, medium, high) says how much attention a change needs. It comes from rules over the last 1,000 commits before the base, and each rule that fires adds one sentence to the report:
+
+- a changed source file changes often (in at least 2% of recent commits, and at least 5 times)
+- a changed source file took part in a revert or hotfix
+- a file that changes with this one at least 80% of the time is missing from the change
+- AI wrote at least 80% of the change
+
+No rule makes it low, one makes it medium, two or more make it high. Only source files count, in any language; docs and changelogs don't. There's no model and no hidden score. Risk is context for reviewers and doesn't change pass or fail.
+
+**Policy.** `.prwitness/policy.yaml` (optional) says how much to *measure* for each tier, so riskier changes get more evidence:
+
+```yaml
+version: 1
+tiers:
+  medium: { rounds: 20 }
+  high: { rounds: 30, all_flows: true }   # every flow, not only the ones impact analysis picks
+```
+
+`--rounds`, `--flows` and `--all-flows` on the command line always win. The Risk line says what the policy added (`→ policy.yaml: 30 rounds, all flows`). PRWitness doesn't decide who approves a change; its result is evidence for whatever review or approval process you use.
+
 ## Commands
 
 | Command                                                                                                                        | What it does                                               |
@@ -173,16 +214,64 @@ must_not_change:
 | `prwitness impact [--base ref] [--head ref]`                                                                                     | Which flows a change affects, without running anything     |
 | `prwitness intent check <file>`                                                                                                  | Validate an intent file                                    |
 
-Progress messages appear only in an interactive terminal. Set `PRWITNESS_VERBOSE=1` to force them and `PRWITNESS_DEBUG=1` for stack traces. Worktrees and build caches live in `~/.cache/prwitness` (`PRWITNESS_CACHE_DIR` to change).
+Progress messages appear only in an interactive terminal. Set `PRWITNESS_VERBOSE=1` to force them and `PRWITNESS_DEBUG=1` for stack traces. Worktrees and build caches live in `~/.cache/prwitness` (`PRWITNESS_CACHE_DIR` to change). Set `PRWITNESS_NO_BROWSER_DOWNLOAD=1` to turn off the automatic Chromium download; PRWitness then prints the exact install command instead.
+
+## GitHub Action
+
+Comment the report on every pull request. The comment is updated in place on later pushes, and the report also goes to the job summary.
+
+```yaml
+# .github/workflows/prwitness.yml
+name: PRWitness
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  prwitness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }      # base and head must both be in the clone
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: halilkesgin/prwitness@main
+        with:
+          intent: .prwitness/intents/my-change.yaml   # optional
+```
+
+Service containers can't take command-line flags, and SQL counting needs `pg_stat_statements` in `shared_preload_libraries`. Without it, PRWitness reports SQL as N/A. To get SQL counts, start Postgres with `docker run ... -c shared_preload_libraries=pg_stat_statements` as a step instead (see `.github/workflows/action.yml` in this repo).
+
+| Input | Default | |
+| --- | --- | --- |
+| `version` | `latest` | prwitness version on npm |
+| `base` / `head` | PR base commit / `HEAD` | refs to compare |
+| `intent` | | intent file to check against |
+| `args` | | extra `verify` arguments, e.g. `--rounds 10` |
+| `working-directory` | `.` | where `.prwitness/config.yaml` lives |
+| `comment` | `true` | post or update the PR comment |
+| `fail-on-findings` | `true` | fail the job on findings (setup errors always fail) |
+| `install-deps` | `true` | install Chromium's system libraries (Linux, `sudo apt-get`) |
+
+Outputs: `result` (`pass`, `fail` or `error`) and `report` (path to the Markdown). A run that could not complete is commented too, with the error. Pull requests from forks get a read-only token, so the action can't comment there. It writes the report to the job summary and logs a warning instead.
 
 ## Coding agents
 
-`prwitness init` installs two skills in the [Agent Skills](https://agentskills.io/specification) format:
+`prwitness init` installs three skills in the [Agent Skills](https://agentskills.io/specification) format:
 
 | Skill            | Purpose                                                                                  |
 | ---------------- | ---------------------------------------------------------------------------------------- |
 | `prwitness-verify` | Run `verify`, read findings, fix causes, verify again. Never edit tests to hide findings |
 | `prwitness-intent` | Write and confirm an intent before coding                                                |
+| `prwitness-bisect` | Find the commit that introduced a regression: binary search, measuring each candidate     |
 
 They go to `.claude/skills/` (Claude Code) and `.agents/skills/` (Codex and other clients). If your repo has an `AGENTS.md`, `init` appends a short section for agents without skill support.
 
@@ -209,7 +298,7 @@ The output is built for small context windows. A passing run is two lines. A fai
 
 - Next.js App Router only, for now. Other frameworks work if you set `flows[].entry` (or after the first run records the coverage map), but finding pages by URL is Next.js-aware.
 - The coverage map covers server code. Code that only runs in the browser is traced by imports alone.
-- Flows are a first visit, a repeat visit or one link click. Multi-step flows (forms, logins) are on the [roadmap](docs/roadmap.md).
+- A flow measures one page load or one click. Steps before it (a login, a filled form) are supported but not timed. Timing a sequence of several actions is not supported yet.
 - In-app navigations have no TTFB or hydration, so those metrics are N/A for `visit: navigate`.
 - SQL counting needs Postgres with `pg_stat_statements`.
 - `hydration_ms` (visible → interactive) needs React; on other pages it is N/A. It is timed from React's commit, not from event handlers.

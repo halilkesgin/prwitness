@@ -264,7 +264,7 @@ Agent folder paths change often, so `init` keeps them in one table and CI runs a
 
 - Try it: `npx prwitness@latest verify`
 - Keep it: `pnpm add -D prwitness`. The version is pinned in `package.json`.
-- First run: `npx playwright install chromium`. Only Chromium is installed.
+- First run: `init` (or `verify`, before any build) downloads the headless Chromium that the bundled Playwright needs, with that Playwright's own installer so the build always matches. Only the headless shell is installed.
 
 ## 13. Tech stack
 

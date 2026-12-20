@@ -2,14 +2,17 @@ import { rmSync } from "node:fs";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { analyzeFlow, applyIntent, assignIds, FLAGGED, type FlowSamples, intentFlows, testEditFindings } from "./analyze.js";
-import { type Config, type Flow, loadConfig, loadIntent, UserError } from "./config.js";
+import { ensureChromium } from "./browser.js";
+import { type Config, type Evidence, type Flow, loadConfig, loadIntent, loadPolicy, UserError } from "./config.js";
 import { CoverageRecorder, executedSources, loadCoverageMap, saveCoverageMap } from "./coverage.js";
 import { changedFiles, type Revision, resolveRef, snapshotWorkingTree } from "./git.js";
 import { analyzeImpact } from "./impact.js";
 import { Measurer } from "./measure.js";
 import { type Prepared, prepare, startServer, workRoot } from "./prepare.js";
 import { progress, stopAll } from "./proc.js";
+import { readProvenance } from "./provenance.js";
 import { RUN_SCHEMA, type RunRecord } from "./report.js";
+import { assessRisk } from "./risk.js";
 import { saveRun } from "./store.js";
 
 export type VerifyOptions = {
@@ -23,13 +26,20 @@ export type VerifyOptions = {
 
 export async function verify(repo: string, opts: VerifyOptions): Promise<RunRecord> {
   const config = loadConfig(repo);
-  const rounds = opts.rounds ?? config.rounds;
+  const policy = loadPolicy(repo);
   const baseRef = opts.base ?? config.defaultBase;
   const base: Revision = { label: baseRef, sha: resolveRef(repo, baseRef), snapshot: false };
   const head: Revision = opts.head ? { label: opts.head, sha: resolveRef(repo, opts.head), snapshot: false } : snapshotWorkingTree(repo);
 
   const intent = opts.intent ? loadIntent(opts.intent, repo) : null;
   const changed = changedFiles(repo, base.sha, head.sha);
+  const provenance = provenanceOrNull(repo, base.sha, head.sha);
+  const risk = riskOrNull(repo, base.sha, changed, provenance);
+  // The policy adds evidence for riskier changes; explicit flags still decide.
+  const evidence = (risk && policy?.[risk.tier]) || {};
+  const rounds = opts.rounds ?? evidence.rounds ?? config.rounds;
+  const policyAllFlows = !opts.flows?.length && !opts.allFlows && !!evidence.allFlows;
+  if (risk) risk.policy = describeEvidence(evidence, opts);
 
   // Which flows to run: explicit list > --all-flows > impact analysis, plus anything the intent mentions.
   const byId = new Map(config.flows.map((f) => [f.id, f]));
@@ -37,8 +47,13 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
     if (!byId.has(id)) throw new UserError(`unknown flow '${id}'. Known flows: ${[...byId.keys()].join(", ")}`);
   const impact = opts.flows?.length
     ? { flows: opts.flows, reason: {}, allFlows: false, why: "--flows" }
-    : opts.allFlows
-      ? { flows: config.flows.map((f) => f.id), reason: {}, allFlows: true, why: "--all-flows" }
+    : opts.allFlows || policyAllFlows
+      ? {
+          flows: config.flows.map((f) => f.id),
+          reason: {},
+          allFlows: true,
+          why: opts.allFlows ? "--all-flows" : `policy.yaml: risk ${risk!.tier}`,
+        }
       : analyzeImpact(repo, config.flows, changed, loadCoverageMap(repo, base.sha));
   const selected = new Set([...impact.flows, ...(intent ? intentFlows(intent, config.flows) : [])]);
   const flows: Flow[] = config.flows.filter((f) => selected.has(f.id));
@@ -55,6 +70,7 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
 
   if (flows.length) {
     const measurer = new Measurer(config.database?.adminUrl);
+    await ensureChromium();
     try {
       const pBase = await prepare(repo, config, "base", base);
       const pHead = await prepare(repo, config, "head", head);
@@ -110,6 +126,8 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
     settings: { rounds, warmup: config.warmup, minMs: config.minMs },
     changedFiles: changed,
     impact: { ...impact, ran: flows.map((f) => f.id), skipped: config.flows.filter((f) => !selected.has(f.id)).map((f) => f.id) },
+    provenance,
+    risk,
     intent: intent && { file: intent.file, change: intent.change, notes: intent.expect.flatMap((r) => ("note" in r ? [r.note] : [])) },
     env: {
       node: process.version,
@@ -151,6 +169,38 @@ async function recordCoverageMap(repo: string, config: Config, p: Prepared, meas
   } catch (e) {
     progress(`coverage map skipped: ${(e as Error).message.split("\n")[0]}`);
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    // Stopped servers may still be writing coverage files as they exit; a leftover temp dir must not fail the run.
+    try {
+      rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch (e) {
+      progress(`could not remove ${tmp}: ${(e as Error).message.split("\n")[0]}`);
+    }
   }
+}
+
+/** Authorship is context for a reader, never a reason for a run to fail. */
+function provenanceOrNull(repo: string, base: string, head: string) {
+  try {
+    return readProvenance(repo, base, head);
+  } catch (e) {
+    progress(`authorship not read: ${(e as Error).message.split("\n")[0]}`);
+    return null;
+  }
+}
+
+function riskOrNull(repo: string, base: string, changed: string[], provenance: RunRecord["provenance"]) {
+  try {
+    return assessRisk(repo, base, changed, provenance);
+  } catch (e) {
+    progress(`risk not assessed: ${(e as Error).message.split("\n")[0]}`);
+    return null;
+  }
+}
+
+function describeEvidence(evidence: Evidence, opts: VerifyOptions): string | null {
+  const parts = [
+    ...(evidence.rounds && opts.rounds === undefined ? [`${evidence.rounds} rounds`] : []),
+    ...(evidence.allFlows && !opts.flows?.length && !opts.allFlows ? ["all flows"] : []),
+  ];
+  return parts.length ? parts.join(", ") : null;
 }

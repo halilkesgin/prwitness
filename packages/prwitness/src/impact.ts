@@ -33,8 +33,9 @@ export function analyzeImpact(repo: string, flows: Flow[], changed: string[], co
   const reach = new Map<string, Set<string>>(); // flow id -> files it imports or ran
   for (const flow of flows) {
     const ran = coverage?.flows[flow.id];
-    // A navigation also runs the page it starts from.
-    const paths = flow.from ? [flow.from, flow.path] : [flow.path];
+    // A flow also runs the pages its before steps open (a login page) and the page a navigation starts from.
+    const gotos = (flow.before ?? []).filter((s) => s.action === "goto").map((s) => s.target);
+    const paths = [...new Set([...gotos, ...(flow.from ? [flow.from] : []), flow.path])];
     const found = paths.map((p) => nextAppRouterEntries(repo, p));
     const entries = flow.entry ?? found.flat();
     if (!flow.entry && !ran && found.some((e) => !e.length))

@@ -1,8 +1,7 @@
 import pg from "pg";
-import { type Browser, chromium, type Page, type Request } from "playwright";
-import type { Flow } from "./config.js";
-import { UserError } from "./config.js";
-import { SANDBOX_HINT } from "./proc.js";
+import type { Browser, Page, Request } from "playwright";
+import { launchChromium } from "./browser.js";
+import type { Flow, Step } from "./config.js";
 import { redact } from "./redact.js";
 
 import type { Sample } from "./schema.js";
@@ -94,12 +93,8 @@ export class Measurer {
   constructor(private adminUrl?: string) {}
 
   async open(): Promise<void> {
-    try {
-      this.browser = await chromium.launch();
-      this.browserVersion = `chromium ${this.browser.version()}`;
-    } catch (e) {
-      throw new UserError(chromiumError((e as Error).message));
-    }
+    this.browser = (await launchChromium()).browser;
+    this.browserVersion = `chromium ${this.browser.version()}`;
     if (!this.adminUrl) {
       this.sqlUnavailable = "no database configured";
       return;
@@ -152,9 +147,11 @@ export class Measurer {
       errors,
     };
     try {
-      // Not measured: the first load of a repeat visit, and the start page of a navigation.
+      // Not measured: the before steps, the first load of a repeat visit, and the start page of a navigation.
+      if (flow.before.length) await runSteps(page, url, flow.before);
+      if (flow.visit === "first" && flow.before.length) await clearHttpCache(page);
       if (flow.visit === "repeat") await settle(page, url(flow.path), null);
-      if (flow.visit === "navigate") await settle(page, url(flow.from!), flow.link!);
+      if (flow.visit === "navigate") await settle(page, flow.from ? url(flow.from) : null, flow.link!);
 
       requests.length = 0;
       errors.length = 0;
@@ -203,7 +200,10 @@ export class Measurer {
       }
     } catch (e) {
       const err = e as Error;
-      if (sample.status === "ok") {
+      if (e instanceof StepError) {
+        sample.status = "error";
+        sample.detail = redact(err.message);
+      } else if (sample.status === "ok") {
         sample.status = err.name === "TimeoutError" ? "timeout" : "error";
         sample.detail =
           err.name === "TimeoutError" ? `ready selector ${flow.ready} not found within 20s` : redact(err.message.split("\n")[0] ?? "");
@@ -237,12 +237,31 @@ export class Measurer {
   }
 }
 
-/** A missing browser and a browser the OS won't start need different fixes; Playwright reports both the same way. */
-export function chromiumError(message: string): string {
-  const first = message.split("\n")[0] ?? "";
-  if (/Executable doesn't exist|npx playwright install/.test(message))
-    return `Chromium is not installed. Run: npx playwright install chromium\n${first}`;
-  return `Chromium is installed but could not start. ${SANDBOX_HINT}\n${first}`;
+class StepError extends Error {}
+
+/** Run the flow's before steps. A failing step names itself, so a broken login is not reported as a slow page. */
+async function runSteps(page: Page, url: (path: string) => string, steps: Step[]): Promise<void> {
+  for (const [i, step] of steps.entries()) {
+    try {
+      if (step.action === "goto") await page.goto(url(step.target), { waitUntil: "load", timeout: 20_000 });
+      else if (step.action === "click") await page.click(step.target, { timeout: 20_000 });
+      else if (step.action === "fill") await page.fill(step.target, step.value ?? "", { timeout: 20_000 });
+      else if (step.action === "press") await page.press(step.target, step.value ?? "", { timeout: 20_000 });
+      else await page.waitForSelector(step.target, { timeout: 20_000 });
+    } catch (e) {
+      // The value is left out: it may be a password.
+      throw new StepError(`before step ${i + 1} (${step.action} ${step.target}) failed: ${(e as Error).message.split("\n")[0]}`);
+    }
+  }
+  await page.waitForLoadState("load");
+  await networkQuiet(page, 100, 5_000);
+}
+
+/** A first visit is measured with a cold HTTP cache even after before steps; the cookies they set are kept. */
+async function clearHttpCache(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Network.clearBrowserCache");
+  await cdp.detach();
 }
 
 /** After load, React (if any) has registered with the hook. Hydration that never finishes is not a failed visit. */
@@ -263,8 +282,9 @@ async function waitForHydration(page: Page): Promise<void> {
  * Load a page that is not measured and let it go quiet, the way a user arrives before the measured step:
  * caches filled, prefetches done, and (for navigation) the link hydrated so the click is handled client-side.
  */
-async function settle(page: Page, url: string, link: string | null): Promise<void> {
-  await page.goto(url, { waitUntil: "load", timeout: 20_000 });
+/** `url` is null when the before steps already left the browser on the start page. */
+async function settle(page: Page, url: string | null, link: string | null): Promise<void> {
+  if (url) await page.goto(url, { waitUntil: "load", timeout: 20_000 });
   if (link) await hydratedLink(page, link);
   await networkQuiet(page, 100, 5_000);
 }

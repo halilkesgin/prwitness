@@ -59,7 +59,7 @@ export class CoverageRecorder {
   private readonly control: string;
 
   constructor(dir: string) {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); // a previous server may still be exiting
     this.out = join(dir, "v8");
     this.control = join(dir, "control");
     mkdirSync(this.out, { recursive: true });
