@@ -153,6 +153,11 @@ async function recordCoverageMap(repo: string, config: Config, p: Prepared, meas
   } catch (e) {
     progress(`coverage map skipped: ${(e as Error).message.split("\n")[0]}`);
   } finally {
-    rmSync(tmp, { recursive: true, force: true });
+    // Stopped servers may still be writing coverage files as they exit; a leftover temp dir must not fail the run.
+    try {
+      rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    } catch (e) {
+      progress(`could not remove ${tmp}: ${(e as Error).message.split("\n")[0]}`);
+    }
   }
 }
