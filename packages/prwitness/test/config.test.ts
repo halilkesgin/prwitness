@@ -32,6 +32,45 @@ describe("loadConfig", () => {
     expect(() => withFlow("  - id: nav\n    path: /events\n    visit: navigate\n")).toThrow(/needs 'from'/);
     expect(() => withFlow("  - id: home\n    path: /\n    prefetch: false\n")).toThrow(/'prefetch' only applies to visit: navigate/);
   });
+
+  const login = (value: string) =>
+    `  - id: account\n    path: /account\n    before:\n      - goto: /login\n      - fill: "#password"\n        value: ${value}\n      - press: "#password"\n        key: Enter\n      - wait: main\n`;
+  it("reads before steps in order", () => {
+    const [flow] = withFlow(login("demo")).flows;
+    expect(flow?.before).toEqual([
+      { action: "goto", target: "/login" },
+      { action: "fill", target: "#password", value: "demo" },
+      { action: "press", target: "#password", value: "Enter" },
+      { action: "wait", target: "main" },
+    ]);
+    expect(withFlow("  - id: home\n    path: /\n").flows[0]?.before).toEqual([]);
+  });
+  it("fills values from environment variables", () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal ${VAR} syntax of config.yaml is what is tested
+    const ref = "${PRWITNESS_TEST_PASSWORD}";
+    process.env.PRWITNESS_TEST_PASSWORD = "s3cret";
+    try {
+      expect(withFlow(login(ref)).flows[0]?.before[1]?.value).toBe("s3cret");
+    } finally {
+      delete process.env.PRWITNESS_TEST_PASSWORD;
+    }
+    expect(() => withFlow(login(ref))).toThrow(/config\.yaml:9 .*environment variable PRWITNESS_TEST_PASSWORD is not set/);
+  });
+  it("rejects malformed steps", () => {
+    const step = (yaml: string) => withFlow(`  - id: a\n    path: /\n    before:\n      - ${yaml}\n`);
+    expect(() => step("{ click: a, wait: b }")).toThrow(/exactly one of: goto, click, fill, press, wait/);
+    expect(() => step('{ fill: "#q" }')).toThrow(/'fill' and 'value' go together/);
+    expect(() => step("{ click: a, key: Enter }")).toThrow(/'press' and 'key' go together/);
+    expect(() => step("{ goto: login }")).toThrow(UserError);
+    expect(() => step("{ hover: a }")).toThrow(/Unrecognized key: "hover"/);
+  });
+  it("lets before steps stand in for a navigation's 'from'", () => {
+    const [flow] = withFlow(
+      '  - id: search\n    path: /results\n    visit: navigate\n    link: button\n    before:\n      - goto: /search\n      - fill: "#q"\n        value: x\n',
+    ).flows;
+    expect(flow).toMatchObject({ visit: "navigate", link: "button" });
+    expect(flow?.from).toBeUndefined();
+  });
 });
 
 describe("loadIntent", () => {

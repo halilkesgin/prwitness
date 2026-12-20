@@ -10,6 +10,32 @@ export class UserError extends Error {}
 
 // ---------- config ----------
 
+const STEP_ACTIONS = ["goto", "click", "fill", "press", "wait"] as const;
+const ENV_REF = /\$\{(\w+)\}/g;
+
+const StepSchema = z
+  .strictObject({
+    goto: z.string().startsWith("/").optional(),
+    click: z.string().optional(),
+    fill: z.string().optional(),
+    value: z.string().optional(),
+    press: z.string().optional(),
+    key: z.string().optional(),
+    wait: z.string().optional(),
+  })
+  .superRefine((s, ctx) => {
+    if (STEP_ACTIONS.filter((a) => s[a] !== undefined).length !== 1)
+      ctx.addIssue({ code: "custom", message: `a step needs exactly one of: ${STEP_ACTIONS.join(", ")}` });
+    if ((s.fill === undefined) !== (s.value === undefined))
+      ctx.addIssue({ code: "custom", message: "'fill' and 'value' go together", path: [s.fill === undefined ? "value" : "fill"] });
+    if ((s.press === undefined) !== (s.key === undefined))
+      ctx.addIssue({ code: "custom", message: "'press' and 'key' go together", path: [s.press === undefined ? "key" : "press"] });
+    // Secrets stay out of the YAML: a missing variable would silently type an empty password.
+    for (const name of [...(s.value ?? "").matchAll(ENV_REF)].map((m) => m[1]!))
+      if (process.env[name] === undefined)
+        ctx.addIssue({ code: "custom", message: `environment variable ${name} is not set`, path: ["value"] });
+  });
+
 const FlowSchema = z
   .strictObject({
     id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "use lowercase letters, digits and dashes"),
@@ -21,10 +47,11 @@ const FlowSchema = z
     from: z.string().startsWith("/").optional(),
     link: z.string().optional(),
     prefetch: z.boolean().optional(),
+    before: z.array(StepSchema).optional(),
   })
   .superRefine((f, ctx) => {
-    if (f.visit === "navigate" && !f.from)
-      ctx.addIssue({ code: "custom", message: "visit: navigate needs 'from', the page to click from" });
+    if (f.visit === "navigate" && !f.from && !f.before?.length)
+      ctx.addIssue({ code: "custom", message: "visit: navigate needs 'from', the page to click from (or 'before' steps that end there)" });
     if (f.visit !== "navigate")
       for (const key of ["from", "link", "prefetch"] as const)
         if (f[key] !== undefined) ctx.addIssue({ code: "custom", message: `'${key}' only applies to visit: navigate` });
@@ -53,12 +80,17 @@ const ConfigSchema = z.strictObject({
   thresholds: z.strictObject({ min_ms: z.number().min(0).optional() }).optional(),
 });
 
+/** One unmeasured browser action, such as signing in. `value` and `key` belong to fill and press. */
+export type Step = { action: (typeof STEP_ACTIONS)[number]; target: string; value?: string };
+
 /**
  * `empty` matches the page's empty state (no data). A visit that ends there is not a measurement of real content.
  * `visit`: first = fresh browser, direct load · repeat = second load in the same browser (warm caches) ·
  * navigate = load `from`, click `link`, time from the click. `prefetch: false` blocks Next.js router prefetches.
+ * `before` steps run first in the same browser (a login, a filled form) and are never part of the measurement.
  */
 export type Flow = {
+  before: Step[];
   id: string;
   path: string;
   ready: string;
@@ -103,6 +135,7 @@ export function loadConfig(repo: string): Config {
     },
     flows: raw.flows.map((f) => ({
       ...f,
+      before: (f.before ?? []).map(toStep),
       ready: f.ready ?? DEFAULT_READY,
       empty: f.empty ?? DEFAULT_EMPTY,
       visit: f.visit ?? "first",
@@ -112,6 +145,12 @@ export function loadConfig(repo: string): Config {
     warmup: raw.runs?.warmup ?? 2,
     minMs: raw.thresholds?.min_ms ?? 5,
   };
+}
+
+function toStep(s: z.infer<typeof StepSchema>): Step {
+  const action = STEP_ACTIONS.find((a) => s[a] !== undefined)!;
+  const value = s.value?.replace(ENV_REF, (_, name: string) => process.env[name] ?? "") ?? s.key;
+  return { action, target: s[action]!, ...(value === undefined ? {} : { value }) };
 }
 
 // ---------- intent ----------

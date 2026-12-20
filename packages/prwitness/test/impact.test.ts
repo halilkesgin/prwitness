@@ -42,6 +42,11 @@ describe("nextAppRouterEntries", () => {
 
 describe("analyzeImpact", () => {
   const { dir } = makeRepo(app);
+  it("counts pages that before steps open, like a login page", () => {
+    const { dir } = makeRepo({ ...app, "app/login/page.tsx": `import { Hero } from "@/components/hero";` });
+    const account = [{ id: "account", path: "/events", ready: "main", before: [{ action: "goto", target: "/login" }] }];
+    expect(analyzeImpact(dir, account as never, ["components/hero.tsx"]).flows).toEqual(["account"]);
+  });
   it("follows alias and relative imports transitively", () => {
     const impact = analyzeImpact(dir, flows, ["lib/db.ts"]);
     expect(impact.flows).toEqual(["events", "event-detail"]);

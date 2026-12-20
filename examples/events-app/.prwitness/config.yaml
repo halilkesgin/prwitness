@@ -33,6 +33,16 @@ flows:
     path: /events
     visit: navigate
     from: /
+  - id: account # behind a login: the 'before' steps sign in first and are not measured
+    path: /account
+    before:
+      - goto: /login
+      - fill: "#email"
+        value: demo@example.com
+      - fill: "#password"
+        value: demo # use ${MY_ENV_VAR} for real secrets
+      - click: 'button[type="submit"]'
+      - wait: '[data-prwitness-ready="true"]'
 
 runs:
   rounds: 15

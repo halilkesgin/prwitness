@@ -121,6 +121,16 @@ flows:
     from: /
     link: 'a[href="/events"]'          # default: a link to `path`
     prefetch: false                    # default true; false blocks Next.js router prefetches
+  - id: account
+    path: /account
+    before:                            # not measured: runs first in the same browser
+      - goto: /login
+      - fill: "#email"
+        value: demo@example.com
+      - fill: "#password"
+        value: ${DEMO_PASSWORD}        # read from the environment; a missing variable is an error
+      - click: 'button[type="submit"]'
+      - wait: '[data-user-menu]'
 
 runs:
   rounds: 15                         # measured rounds per arm
@@ -131,6 +141,8 @@ thresholds:
 ```
 
 Errors point at the line: `.prwitness/config.yaml:3 app: Unrecognized key: "buld"`.
+
+**Steps behind a login or a form.** `before` steps run in the flow's own browser before every measured visit and are never timed. A step is one of `goto: /path`, `click: selector`, `fill: selector` with `value`, `press: selector` with `key` (for example `Enter`), and `wait: selector`. Cookies they set are kept. For a first visit, the HTTP cache is cleared after them, so the page is still measured cold. Write secrets as `${ENV_VAR}` rather than in the file. A failing step fails the visit and names the step (`before step 3 (click …) failed`); its value is never printed. To reuse a login across flows, use a YAML anchor (`before: &login [...]`, then `before: *login`). With `visit: navigate`, `from` can be left out when the steps already end on the start page, for example after filling in a search form, with `link` pointing at the submit button. Pages the steps open count toward impact analysis, so a change to the login page reruns these flows.
 
 ## Intents
 
@@ -256,7 +268,7 @@ The output is built for small context windows. A passing run is two lines. A fai
 
 - Next.js App Router only, for now. Other frameworks work if you set `flows[].entry` (or after the first run records the coverage map), but finding pages by URL is Next.js-aware.
 - The coverage map covers server code. Code that only runs in the browser is traced by imports alone.
-- Flows are a first visit, a repeat visit or one link click. Multi-step flows (forms, logins) are on the [roadmap](docs/roadmap.md).
+- A flow measures one page load or one click. Steps before it (a login, a filled form) are supported but not timed. Timing a sequence of several actions is not supported yet.
 - In-app navigations have no TTFB or hydration, so those metrics are N/A for `visit: navigate`.
 - SQL counting needs Postgres with `pg_stat_statements`.
 - `hydration_ms` (visible → interactive) needs React; on other pages it is N/A. It is timed from React's commit, not from event handlers.
