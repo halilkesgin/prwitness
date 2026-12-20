@@ -84,7 +84,8 @@ runs:
         INTENT: ${{ inputs.intent }}
         ARGS: ${{ inputs.args }}
       run: |
-        set -uo pipefail
+        # Actions runs bash with -e; prwitness exits 1 on findings and 2 on setup errors, and both must be reported.
+        set +e -uo pipefail
         if [ -z "$BASE" ]; then
           echo "::error::PRWitness: no base ref. Set the 'base' input, or run on a pull_request event."
           exit 1
