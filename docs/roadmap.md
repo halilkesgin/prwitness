@@ -85,7 +85,7 @@ Still open from the MVP plan:
 ## V1 — Teams (March – April 2027)
 
 - [ ] GitHub Action that comments the Markdown report on pull requests.
-- [ ] Risk tiers from git history: change frequency, co-changing files, reverts and hotfixes.
+- [x] Risk tiers from git history: change frequency, co-changing files, reverts and hotfixes.
 - [x] Read AI provenance: Git AI notes and commit trailers (Agent Trace defines no storage location yet).
 - [ ] `policy.yaml`: evidence required per risk tier.
 - [ ] Function benchmarks with Tinybench for pure functions in changed files.

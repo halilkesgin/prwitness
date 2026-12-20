@@ -238,6 +238,44 @@
         }
       ]
     },
+    "risk": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "tier": {
+              "type": "string",
+              "enum": [
+                "low",
+                "medium",
+                "high"
+              ]
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "one sentence per rule that fired; the tier is how many fired"
+            },
+            "window": {
+              "type": "number",
+              "description": "commits of history read before the base"
+            }
+          },
+          "required": [
+            "tier",
+            "reasons",
+            "window"
+          ],
+          "additionalProperties": false,
+          "description": "how much attention the change needs, from git history and authorship"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "env": {
       "type": "object",
       "properties": {

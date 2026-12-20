@@ -83,6 +83,10 @@ export function renderMarkdown(run: RunRecord): string {
   if (run.intent) out.push(`\n**Intent** — ${run.intent.change} (\`${run.intent.file}\`)`);
   const authorship = describeProvenance(run.provenance);
   if (authorship) out.push(`\n**Authorship** — ${authorship}`);
+  if (run.risk)
+    out.push(
+      `\n**Risk** — ${run.risk.tier}${run.risk.reasons.length ? `: ${run.risk.reasons.join("; ")}` : ` (no history rule fired in the last ${run.risk.window} commits)`}`,
+    );
   out.push(
     `\n**Flows** — ran: ${run.impact.ran.map((f) => `\`${f}\``).join(", ") || "none"}` +
       (run.impact.skipped.length ? ` · skipped: ${run.impact.skipped.map((f) => `\`${f}\``).join(", ")}` : "") +

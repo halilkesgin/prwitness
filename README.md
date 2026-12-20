@@ -28,7 +28,7 @@ details: prwitness show F1 · full report: prwitness report --format md
 - [Using it in your app](#using-it-in-your-app)
 - [Configuration](#configuration)
 - [Intents](#intents)
-- [Authorship](#authorship)
+- [Authorship and risk](#authorship-and-risk)
 - [Commands](#commands)
 - [GitHub Action](#github-action)
 - [Coding agents](#coding-agents)
@@ -173,7 +173,7 @@ must_not_change:
 | `review`      | Needs a human: failed runs, edited test assertions      |
 | `changed`     | Changed, and no intent was given                        |
 
-## Authorship
+## Authorship and risk
 
 The Markdown and JSON reports say how much of the change AI wrote, read only from what tools leave in git:
 
@@ -181,6 +181,15 @@ The Markdown and JSON reports say how much of the change AI wrote, read only fro
 - **[Git AI](https://github.com/git-ai-project/git-ai) notes** (`refs/notes/ai`): AI-written lines per file. The line count is shown only when every commit in the range has a note, because a partial count would understate the share.
 
 [Agent Trace](https://agent-trace.dev/) records are not read yet: the spec leaves storage to each tool, so there is no standard place to find them. Nothing is guessed from the code. "No AI authorship recorded" means none was recorded, not that a person wrote it. Uncommitted changes have no authorship. Authorship never affects pass or fail.
+
+The **risk tier** (low, medium, high) says how much attention a change needs. It comes from rules over the last 1,000 commits before the base, and each rule that fires adds one sentence to the report:
+
+- a changed source file changes often (in at least 2% of recent commits, and at least 5 times)
+- a changed source file took part in a revert or hotfix
+- a file that changes with this one at least 80% of the time is missing from the change
+- AI wrote at least 80% of the change
+
+No rule makes it low, one makes it medium, two or more make it high. Only source files count, in any language; docs and changelogs don't. There's no model and no hidden score. Risk is context for reviewers and doesn't change pass or fail.
 
 ## Commands
 

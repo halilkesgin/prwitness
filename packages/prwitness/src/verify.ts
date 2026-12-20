@@ -12,6 +12,7 @@ import { type Prepared, prepare, startServer, workRoot } from "./prepare.js";
 import { progress, stopAll } from "./proc.js";
 import { readProvenance } from "./provenance.js";
 import { RUN_SCHEMA, type RunRecord } from "./report.js";
+import { assessRisk } from "./risk.js";
 import { saveRun } from "./store.js";
 
 export type VerifyOptions = {
@@ -32,6 +33,8 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
 
   const intent = opts.intent ? loadIntent(opts.intent, repo) : null;
   const changed = changedFiles(repo, base.sha, head.sha);
+  const provenance = provenanceOrNull(repo, base.sha, head.sha);
+  const risk = riskOrNull(repo, base.sha, changed, provenance);
 
   // Which flows to run: explicit list > --all-flows > impact analysis, plus anything the intent mentions.
   const byId = new Map(config.flows.map((f) => [f.id, f]));
@@ -113,7 +116,8 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
     settings: { rounds, warmup: config.warmup, minMs: config.minMs },
     changedFiles: changed,
     impact: { ...impact, ran: flows.map((f) => f.id), skipped: config.flows.filter((f) => !selected.has(f.id)).map((f) => f.id) },
-    provenance: provenanceOrNull(repo, base.sha, head.sha),
+    provenance,
+    risk,
     intent: intent && { file: intent.file, change: intent.change, notes: intent.expect.flatMap((r) => ("note" in r ? [r.note] : [])) },
     env: {
       node: process.version,
@@ -170,6 +174,15 @@ function provenanceOrNull(repo: string, base: string, head: string) {
     return readProvenance(repo, base, head);
   } catch (e) {
     progress(`authorship not read: ${(e as Error).message.split("\n")[0]}`);
+    return null;
+  }
+}
+
+function riskOrNull(repo: string, base: string, changed: string[], provenance: RunRecord["provenance"]) {
+  try {
+    return assessRisk(repo, base, changed, provenance);
+  } catch (e) {
+    progress(`risk not assessed: ${(e as Error).message.split("\n")[0]}`);
     return null;
   }
 }
