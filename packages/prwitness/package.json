@@ -1,6 +1,6 @@
 {
   "name": "prwitness",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Verify AI-written pull requests: run base and head, diff real behavior, check it against intent.",
   "license": "Apache-2.0",
   "keywords": [
