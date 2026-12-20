@@ -29,6 +29,7 @@ details: prwitness show F1 · full report: prwitness report --format md
 - [Configuration](#configuration)
 - [Intents](#intents)
 - [Commands](#commands)
+- [GitHub Action](#github-action)
 - [Coding agents](#coding-agents)
 - [What it is not](#what-it-is-not)
 - [Limitations](#limitations)
@@ -172,6 +173,53 @@ must_not_change:
 | `prwitness intent check <file>`                                                                                                  | Validate an intent file                                    |
 
 Progress messages appear only in an interactive terminal. Set `PRWITNESS_VERBOSE=1` to force them and `PRWITNESS_DEBUG=1` for stack traces. Worktrees and build caches live in `~/.cache/prwitness` (`PRWITNESS_CACHE_DIR` to change). Set `PRWITNESS_NO_BROWSER_DOWNLOAD=1` to turn off the automatic Chromium download; PRWitness then prints the exact install command instead.
+
+## GitHub Action
+
+Comment the report on every pull request. The comment is updated in place on later pushes, and the report also goes to the job summary.
+
+```yaml
+# .github/workflows/prwitness.yml
+name: PRWitness
+on: pull_request
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  prwitness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_HOST_AUTH_METHOD: trust }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }      # base and head must both be in the clone
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - uses: halilkesgin/prwitness@main
+        with:
+          intent: .prwitness/intents/my-change.yaml   # optional
+```
+
+Service containers can't take command-line flags, and SQL counting needs `pg_stat_statements` in `shared_preload_libraries`. Without it, PRWitness reports SQL as N/A. To get SQL counts, start Postgres with `docker run ... -c shared_preload_libraries=pg_stat_statements` as a step instead (see `.github/workflows/action.yml` in this repo).
+
+| Input | Default | |
+| --- | --- | --- |
+| `version` | `latest` | prwitness version on npm |
+| `base` / `head` | PR base commit / `HEAD` | refs to compare |
+| `intent` | | intent file to check against |
+| `args` | | extra `verify` arguments, e.g. `--rounds 10` |
+| `working-directory` | `.` | where `.prwitness/config.yaml` lives |
+| `comment` | `true` | post or update the PR comment |
+| `fail-on-findings` | `true` | fail the job on findings (setup errors always fail) |
+| `install-deps` | `true` | install Chromium's system libraries (Linux, `sudo apt-get`) |
+
+Outputs: `result` (`pass`, `fail` or `error`) and `report` (path to the Markdown). A run that could not complete is commented too, with the error. Pull requests from forks get a read-only token, so the action can't comment there. It writes the report to the job summary and logs a warning instead.
 
 ## Coding agents
 
