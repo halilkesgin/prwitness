@@ -8,6 +8,16 @@ export const CONFIG_FILE = join(CONFIG_DIR, "config.yaml");
 
 export class UserError extends Error {}
 
+/** Fewer rounds per arm than this is too few for the noise rules in stats.ts. Shared by the config schema and the CLI. */
+export const MIN_ROUNDS = 5;
+
+/** Parse the CLI `--rounds` value, enforcing the same minimum as `runs.rounds` in config.yaml. */
+export function parseRounds(value: string): number {
+  const rounds = Number(value);
+  if (!Number.isInteger(rounds) || rounds < MIN_ROUNDS) throw new UserError(`--rounds must be a whole number of at least ${MIN_ROUNDS}`);
+  return rounds;
+}
+
 // ---------- config ----------
 
 const FlowSchema = z
@@ -49,7 +59,7 @@ const ConfigSchema = z.strictObject({
     })
     .optional(),
   flows: z.array(FlowSchema).min(1),
-  runs: z.strictObject({ rounds: z.number().int().min(5).optional(), warmup: z.number().int().min(0).optional() }).optional(),
+  runs: z.strictObject({ rounds: z.number().int().min(MIN_ROUNDS).optional(), warmup: z.number().int().min(0).optional() }).optional(),
   thresholds: z.strictObject({ min_ms: z.number().min(0).optional() }).optional(),
 });
 
