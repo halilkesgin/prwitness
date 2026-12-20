@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { loadConfig, loadIntent, UserError } from "../src/config.js";
+import { loadConfig, loadIntent, parseRounds, UserError } from "../src/config.js";
 import { makeRepo } from "./fixtures.js";
 
 describe("loadConfig", () => {
@@ -31,6 +31,19 @@ describe("loadConfig", () => {
   it("needs 'from' for a navigation and rejects it elsewhere", () => {
     expect(() => withFlow("  - id: nav\n    path: /events\n    visit: navigate\n")).toThrow(/needs 'from'/);
     expect(() => withFlow("  - id: home\n    path: /\n    prefetch: false\n")).toThrow(/'prefetch' only applies to visit: navigate/);
+  });
+});
+
+describe("parseRounds", () => {
+  it("accepts the minimum and above", () => {
+    expect(parseRounds("5")).toBe(5);
+    expect(parseRounds("15")).toBe(15);
+  });
+  it("rejects non-numbers, fractions and values below the minimum", () => {
+    for (const value of ["abc", "2", "4.5", "5abc", ""]) {
+      expect(() => parseRounds(value)).toThrow(UserError);
+      expect(() => parseRounds(value)).toThrow("--rounds must be a whole number of at least 5");
+    }
   });
 });
 
