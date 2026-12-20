@@ -188,6 +188,56 @@
         }
       ]
     },
+    "provenance": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "commits": {
+              "type": "number",
+              "description": "commits between base and head, not counting PRWitness's working-tree snapshot"
+            },
+            "aiCommits": {
+              "type": "number",
+              "description": "commits with an AI trailer (Co-authored-by and similar) or AI lines in a Git AI note"
+            },
+            "agents": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "addedLines": {
+              "type": "number"
+            },
+            "aiLines": {
+              "description": "added lines attributed to AI by Git AI notes; null unless every commit has a note",
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "note": {
+              "type": "string",
+              "description": "which sources were read"
+            }
+          },
+          "required": [
+            "commits",
+            "aiCommits",
+            "agents",
+            "addedLines",
+            "aiLines",
+            "note"
+          ],
+          "additionalProperties": false,
+          "description": "AI authorship read from git; nothing is inferred from the code"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "env": {
       "type": "object",
       "properties": {

@@ -10,6 +10,7 @@ import { analyzeImpact } from "./impact.js";
 import { Measurer } from "./measure.js";
 import { type Prepared, prepare, startServer, workRoot } from "./prepare.js";
 import { progress, stopAll } from "./proc.js";
+import { readProvenance } from "./provenance.js";
 import { RUN_SCHEMA, type RunRecord } from "./report.js";
 import { saveRun } from "./store.js";
 
@@ -112,6 +113,7 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
     settings: { rounds, warmup: config.warmup, minMs: config.minMs },
     changedFiles: changed,
     impact: { ...impact, ran: flows.map((f) => f.id), skipped: config.flows.filter((f) => !selected.has(f.id)).map((f) => f.id) },
+    provenance: provenanceOrNull(repo, base.sha, head.sha),
     intent: intent && { file: intent.file, change: intent.change, notes: intent.expect.flatMap((r) => ("note" in r ? [r.note] : [])) },
     env: {
       node: process.version,
@@ -159,5 +161,15 @@ async function recordCoverageMap(repo: string, config: Config, p: Prepared, meas
     } catch (e) {
       progress(`could not remove ${tmp}: ${(e as Error).message.split("\n")[0]}`);
     }
+  }
+}
+
+/** Authorship is context for a reader, never a reason for a run to fail. */
+function provenanceOrNull(repo: string, base: string, head: string) {
+  try {
+    return readProvenance(repo, base, head);
+  } catch (e) {
+    progress(`authorship not read: ${(e as Error).message.split("\n")[0]}`);
+    return null;
   }
 }

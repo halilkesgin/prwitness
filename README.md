@@ -28,6 +28,7 @@ details: prwitness show F1 · full report: prwitness report --format md
 - [Using it in your app](#using-it-in-your-app)
 - [Configuration](#configuration)
 - [Intents](#intents)
+- [Authorship](#authorship)
 - [Commands](#commands)
 - [GitHub Action](#github-action)
 - [Coding agents](#coding-agents)
@@ -171,6 +172,15 @@ must_not_change:
 | `missing`     | The intent expected a change that didn't happen         |
 | `review`      | Needs a human: failed runs, edited test assertions      |
 | `changed`     | Changed, and no intent was given                        |
+
+## Authorship
+
+The Markdown and JSON reports say how much of the change AI wrote, read only from what tools leave in git:
+
+- **Commit trailers:** `Co-authored-by`, `Assisted-by` or `Generated-by` naming an agent (Claude, Copilot, Cursor, Codex, Gemini and others), and "Generated with …" lines.
+- **[Git AI](https://github.com/git-ai-project/git-ai) notes** (`refs/notes/ai`): AI-written lines per file. The line count is shown only when every commit in the range has a note, because a partial count would understate the share.
+
+[Agent Trace](https://agent-trace.dev/) records are not read yet: the spec leaves storage to each tool, so there is no standard place to find them. Nothing is guessed from the code. "No AI authorship recorded" means none was recorded, not that a person wrote it. Uncommitted changes have no authorship. Authorship never affects pass or fail.
 
 ## Commands
 

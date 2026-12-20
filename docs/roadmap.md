@@ -86,7 +86,7 @@ Still open from the MVP plan:
 
 - [ ] GitHub Action that comments the Markdown report on pull requests.
 - [ ] Risk tiers from git history: change frequency, co-changing files, reverts and hotfixes.
-- [ ] Read AI provenance: Agent Trace, Git AI notes, commit trailers.
+- [x] Read AI provenance: Git AI notes and commit trailers (Agent Trace defines no storage location yet).
 - [ ] `policy.yaml`: evidence required per risk tier.
 - [ ] Function benchmarks with Tinybench for pure functions in changed files.
 - [x] `bisect-regression` skill (`prwitness-bisect`): when did this break or get slower?

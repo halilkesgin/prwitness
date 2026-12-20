@@ -54,6 +54,17 @@ export const ImpactSchema = z.object({
   why: z.string(),
 });
 
+export const ProvenanceSchema = z
+  .object({
+    commits: z.number().describe("commits between base and head, not counting PRWitness's working-tree snapshot"),
+    aiCommits: z.number().describe("commits with an AI trailer (Co-authored-by and similar) or AI lines in a Git AI note"),
+    agents: z.array(z.string()),
+    addedLines: z.number(),
+    aiLines: z.number().nullable().describe("added lines attributed to AI by Git AI notes; null unless every commit has a note"),
+    note: z.string().describe("which sources were read"),
+  })
+  .describe("AI authorship read from git; nothing is inferred from the code");
+
 const lockHash = z.string().nullable().describe("first 16 hex chars of the lockfile's sha256; null without a lockfile or when nothing ran");
 
 export const RunRecordSchema = z.object({
@@ -67,6 +78,7 @@ export const RunRecordSchema = z.object({
   changedFiles: z.array(z.string()),
   impact: ImpactSchema.extend({ ran: z.array(z.string()), skipped: z.array(z.string()) }),
   intent: z.object({ file: z.string(), change: z.string(), notes: z.array(z.string()) }).nullable(),
+  provenance: ProvenanceSchema.nullable().optional(),
   env: z.object({
     node: z.string(),
     platform: z.string(),
@@ -86,6 +98,7 @@ export type Verdict = z.infer<typeof VerdictSchema>;
 export type Finding = z.infer<typeof FindingSchema>;
 export type Impact = z.infer<typeof ImpactSchema>;
 export type RunRecord = z.infer<typeof RunRecordSchema>;
+export type Provenance = z.infer<typeof ProvenanceSchema>;
 
 export const SCHEMA_URL = "https://raw.githubusercontent.com/halilkesgin/prwitness/main/packages/prwitness/schema/run.schema.json";
 

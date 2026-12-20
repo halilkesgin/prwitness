@@ -81,6 +81,8 @@ export function renderMarkdown(run: RunRecord): string {
       `${run.settings.rounds} rounds per arm, ${run.settings.warmup} warm-up · ${run.createdAt}`,
   );
   if (run.intent) out.push(`\n**Intent** — ${run.intent.change} (\`${run.intent.file}\`)`);
+  const authorship = describeProvenance(run.provenance);
+  if (authorship) out.push(`\n**Authorship** — ${authorship}`);
   out.push(
     `\n**Flows** — ran: ${run.impact.ran.map((f) => `\`${f}\``).join(", ") || "none"}` +
       (run.impact.skipped.length ? ` · skipped: ${run.impact.skipped.map((f) => `\`${f}\``).join(", ")}` : "") +
@@ -157,4 +159,13 @@ function formatObject(o: object): string {
 
 function escapeCell(s: string): string {
   return s.replace(/\|/g, "\\|").replace(/\n/g, " ");
+}
+
+/** One line for reviewers. Says what was not recorded rather than implying "written by a person". */
+export function describeProvenance(p: RunRecord["provenance"]): string | null {
+  if (!p?.commits) return null;
+  if (!p.aiCommits) return `no AI authorship recorded in ${p.commits} commit${p.commits === 1 ? "" : "s"} (${p.note})`;
+  const who = p.agents.length ? ` (${p.agents.join(", ")})` : "";
+  const lines = p.aiLines === null ? "" : ` · ${p.aiLines} of ${p.addedLines} added lines`;
+  return `${p.aiCommits} of ${p.commits} commits by AI${who}${lines} · from ${p.note}`;
 }
