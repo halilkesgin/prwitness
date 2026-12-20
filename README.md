@@ -223,7 +223,7 @@ Outputs: `result` (`pass`, `fail` or `error`) and `report` (path to the Markdown
 
 ## Coding agents
 
-`prwitness init` installs two skills in the [Agent Skills](https://agentskills.io/specification) format:
+`prwitness init` installs three skills in the [Agent Skills](https://agentskills.io/specification) format:
 
 | Skill            | Purpose                                                                                  |
 | ---------------- | ---------------------------------------------------------------------------------------- |
