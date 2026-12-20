@@ -3,7 +3,7 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { analyzeFlow, applyIntent, assignIds, FLAGGED, type FlowSamples, intentFlows, testEditFindings } from "./analyze.js";
 import { ensureChromium } from "./browser.js";
-import { type Config, type Flow, loadConfig, loadIntent, UserError } from "./config.js";
+import { type Config, type Evidence, type Flow, loadConfig, loadIntent, loadPolicy, UserError } from "./config.js";
 import { CoverageRecorder, executedSources, loadCoverageMap, saveCoverageMap } from "./coverage.js";
 import { changedFiles, type Revision, resolveRef, snapshotWorkingTree } from "./git.js";
 import { analyzeImpact } from "./impact.js";
@@ -26,7 +26,7 @@ export type VerifyOptions = {
 
 export async function verify(repo: string, opts: VerifyOptions): Promise<RunRecord> {
   const config = loadConfig(repo);
-  const rounds = opts.rounds ?? config.rounds;
+  const policy = loadPolicy(repo);
   const baseRef = opts.base ?? config.defaultBase;
   const base: Revision = { label: baseRef, sha: resolveRef(repo, baseRef), snapshot: false };
   const head: Revision = opts.head ? { label: opts.head, sha: resolveRef(repo, opts.head), snapshot: false } : snapshotWorkingTree(repo);
@@ -35,6 +35,11 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
   const changed = changedFiles(repo, base.sha, head.sha);
   const provenance = provenanceOrNull(repo, base.sha, head.sha);
   const risk = riskOrNull(repo, base.sha, changed, provenance);
+  // The policy adds evidence for riskier changes; explicit flags still decide.
+  const evidence = (risk && policy?.[risk.tier]) || {};
+  const rounds = opts.rounds ?? evidence.rounds ?? config.rounds;
+  const policyAllFlows = !opts.flows?.length && !opts.allFlows && !!evidence.allFlows;
+  if (risk) risk.policy = describeEvidence(evidence, opts);
 
   // Which flows to run: explicit list > --all-flows > impact analysis, plus anything the intent mentions.
   const byId = new Map(config.flows.map((f) => [f.id, f]));
@@ -42,8 +47,13 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
     if (!byId.has(id)) throw new UserError(`unknown flow '${id}'. Known flows: ${[...byId.keys()].join(", ")}`);
   const impact = opts.flows?.length
     ? { flows: opts.flows, reason: {}, allFlows: false, why: "--flows" }
-    : opts.allFlows
-      ? { flows: config.flows.map((f) => f.id), reason: {}, allFlows: true, why: "--all-flows" }
+    : opts.allFlows || policyAllFlows
+      ? {
+          flows: config.flows.map((f) => f.id),
+          reason: {},
+          allFlows: true,
+          why: opts.allFlows ? "--all-flows" : `policy.yaml: risk ${risk!.tier}`,
+        }
       : analyzeImpact(repo, config.flows, changed, loadCoverageMap(repo, base.sha));
   const selected = new Set([...impact.flows, ...(intent ? intentFlows(intent, config.flows) : [])]);
   const flows: Flow[] = config.flows.filter((f) => selected.has(f.id));
@@ -185,4 +195,12 @@ function riskOrNull(repo: string, base: string, changed: string[], provenance: R
     progress(`risk not assessed: ${(e as Error).message.split("\n")[0]}`);
     return null;
   }
+}
+
+function describeEvidence(evidence: Evidence, opts: VerifyOptions): string | null {
+  const parts = [
+    ...(evidence.rounds && opts.rounds === undefined ? [`${evidence.rounds} rounds`] : []),
+    ...(evidence.allFlows && !opts.flows?.length && !opts.allFlows ? ["all flows"] : []),
+  ];
+  return parts.length ? parts.join(", ") : null;
 }

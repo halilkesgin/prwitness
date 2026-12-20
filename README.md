@@ -191,6 +191,17 @@ The **risk tier** (low, medium, high) says how much attention a change needs. It
 
 No rule makes it low, one makes it medium, two or more make it high. Only source files count, in any language; docs and changelogs don't. There's no model and no hidden score. Risk is context for reviewers and doesn't change pass or fail.
 
+**Policy.** `.prwitness/policy.yaml` (optional) says how much to *measure* for each tier, so riskier changes get more evidence:
+
+```yaml
+version: 1
+tiers:
+  medium: { rounds: 20 }
+  high: { rounds: 30, all_flows: true }   # every flow, not only the ones impact analysis picks
+```
+
+`--rounds`, `--flows` and `--all-flows` on the command line always win. The Risk line says what the policy added (`→ policy.yaml: 30 rounds, all flows`). PRWitness doesn't decide who approves a change; its result is evidence for whatever review or approval process you use.
+
 ## Commands
 
 | Command                                                                                                                        | What it does                                               |

@@ -153,6 +153,31 @@ function toStep(s: z.infer<typeof StepSchema>): Step {
   return { action, target: s[action]!, ...(value === undefined ? {} : { value }) };
 }
 
+// ---------- policy ----------
+
+export const POLICY_FILE = join(CONFIG_DIR, "policy.yaml");
+const TIERS = ["low", "medium", "high"] as const;
+
+const EvidenceSchema = z.strictObject({ rounds: z.number().int().min(5).optional(), all_flows: z.boolean().optional() });
+const PolicySchema = z.strictObject({
+  version: z.literal(1),
+  tiers: z.strictObject({ low: EvidenceSchema.optional(), medium: EvidenceSchema.optional(), high: EvidenceSchema.optional() }),
+});
+
+/** How much to measure for a change of a given risk tier. Command-line flags always win. */
+export type Evidence = { rounds?: number; allFlows?: boolean };
+export type Policy = Partial<Record<(typeof TIERS)[number], Evidence>>;
+
+/** Optional: without .prwitness/policy.yaml every tier gets the config's rounds and impact analysis. */
+export function loadPolicy(repo: string): Policy | null {
+  const file = join(repo, POLICY_FILE);
+  if (!existsSync(file)) return null;
+  const raw = parseYaml(file, PolicySchema, repo);
+  return Object.fromEntries(
+    TIERS.flatMap((t) => (raw.tiers[t] ? [[t, { rounds: raw.tiers[t].rounds, allFlows: raw.tiers[t].all_flows }]] : [])),
+  ) as Policy;
+}
+
 // ---------- intent ----------
 
 const MetricChange = z.enum(["increase", "decrease", "none", "any"]);

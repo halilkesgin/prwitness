@@ -261,6 +261,13 @@
             "window": {
               "type": "number",
               "description": "commits of history read before the base"
+            },
+            "policy": {
+              "description": "what .prwitness/policy.yaml added for this tier, e.g. '30 rounds, all flows'",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [

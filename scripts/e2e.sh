@@ -44,5 +44,9 @@ expect "show explains a finding"     0 'sqlAdded'                               
 expect "slow hydration is caught"    1 'home hydration_ms \+1[0-9]{2}'                    -- verify --head slow-hydration --rounds "$ROUNDS"
 expect "empty list is not content"    1 'events .*showed the empty state'                -- verify --head empty-list --flows events --rounds 5
 expect "bad intent is a setup error" 2 'Unrecognized key'                                 -- verify --intent package.json
+# A policy can ask for more evidence: here even a low-risk change with no code changes runs every flow.
+printf 'version: 1\ntiers:\n  low: { all_flows: true }\n' > "$REPO/.prwitness/policy.yaml"
+expect "policy adds evidence"        0 'reason: policy.yaml: risk low'                     -- verify --head main --rounds "$ROUNDS" --format md
+rm "$REPO/.prwitness/policy.yaml"
 
 [ "$failures" = 0 ] && echo "e2e: all passed" || { echo "e2e: $failures failed"; exit 1; }

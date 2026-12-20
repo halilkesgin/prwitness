@@ -70,6 +70,7 @@ export const RiskSchema = z
     tier: z.enum(["low", "medium", "high"]),
     reasons: z.array(z.string()).describe("one sentence per rule that fired; the tier is how many fired"),
     window: z.number().describe("commits of history read before the base"),
+    policy: z.string().nullable().optional().describe("what .prwitness/policy.yaml added for this tier, e.g. '30 rounds, all flows'"),
   })
   .describe("how much attention the change needs, from git history and authorship");
 
