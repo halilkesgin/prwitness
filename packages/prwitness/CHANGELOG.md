@@ -2,6 +2,13 @@
 
 All notable changes to PRWitness are documented here. Versions follow [Semantic Versioning](https://semver.org/). New entries come from [changesets](https://github.com/changesets/changesets) in `.changeset/` when a release is versioned.
 
+## 0.2.0
+
+### Minor Changes
+
+- d1978d3: Download Chromium automatically on first use. `init` and `verify` install the headless Chromium build that PRWitness's own Playwright needs, so `npx playwright install chromium` is no longer a setup step. `verify` now checks the browser before building, so a missing or broken browser fails in seconds instead of after the builds. Install commands in error messages are pinned to the bundled Playwright version, and missing Linux system libraries get their own message. Set `PRWITNESS_NO_BROWSER_DOWNLOAD=1` to turn the download off.
+- e9887bb: GitHub Action (`uses: halilkesgin/prwitness@main`) that runs `prwitness verify` on a pull request and comments the Markdown report, updated in place on later pushes. A run that could not complete is commented with its error. Inputs for the version, base, head, intent, extra arguments and working directory. Outputs `result` and `report`.
+
 ## 0.1.0
 
 ### Minor Changes
