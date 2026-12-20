@@ -168,7 +168,7 @@ function toStep(s: z.infer<typeof StepSchema>): Step {
 export const POLICY_FILE = join(CONFIG_DIR, "policy.yaml");
 const TIERS = ["low", "medium", "high"] as const;
 
-const EvidenceSchema = z.strictObject({ rounds: z.number().int().min(5).optional(), all_flows: z.boolean().optional() });
+const EvidenceSchema = z.strictObject({ rounds: z.number().int().min(MIN_ROUNDS).optional(), all_flows: z.boolean().optional() });
 const PolicySchema = z.strictObject({
   version: z.literal(1),
   tiers: z.strictObject({ low: EvidenceSchema.optional(), medium: EvidenceSchema.optional(), high: EvidenceSchema.optional() }),
