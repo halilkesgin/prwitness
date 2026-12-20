@@ -89,7 +89,7 @@ Still open from the MVP plan:
 - [ ] Read AI provenance: Agent Trace, Git AI notes, commit trailers.
 - [ ] `policy.yaml`: evidence required per risk tier.
 - [ ] Function benchmarks with Tinybench for pure functions in changed files.
-- [ ] `bisect-regression` skill: when did this break or get slower?
+- [x] `bisect-regression` skill (`prwitness-bisect`): when did this break or get slower?
 - [ ] Flow steps: click, fill, login.
 - [ ] Install tests for Cursor, Gemini CLI and Copilot. Confirm Antigravity support.
 
