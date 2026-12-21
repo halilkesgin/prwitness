@@ -1,0 +1,16 @@
+{
+  "name": "prwitness-example-nuxt",
+  "private": true,
+  "type": "module",
+  "description": "Example app for PRWitness: a server-rendered Nuxt + Postgres events list with a JSON API route.",
+  "scripts": {
+    "build": "nuxt build",
+    "start": "node .output/server/index.mjs",
+    "seed": "node scripts/seed.mjs"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "pg": "8.23.1",
+    "vue": "3.5.48"
+  }
+}

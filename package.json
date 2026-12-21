@@ -17,6 +17,7 @@
     "check": "npm run lint && npm run typecheck && npm test",
     "example": "npm run build && scripts/example-repo.sh",
     "e2e": "npm run build && scripts/e2e.sh",
+    "e2e:examples": "npm run build && scripts/e2e-examples.sh",
     "db:start": "scripts/dev-postgres.sh start",
     "db:stop": "scripts/dev-postgres.sh stop",
     "changeset": "changeset",

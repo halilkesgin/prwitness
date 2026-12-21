@@ -1,0 +1,14 @@
+{
+  "name": "prwitness-example-express",
+  "private": true,
+  "type": "module",
+  "description": "Example app for PRWitness: an Express + Postgres events list with a server-rendered page and a JSON API.",
+  "scripts": {
+    "start": "node server.js",
+    "seed": "node scripts/seed.mjs"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "pg": "8.23.1"
+  }
+}
