@@ -53,5 +53,9 @@ expect "bad intent is a setup error" 2 'Unrecognized key'                       
 printf 'version: 1\ntiers:\n  low: { all_flows: true }\n' > "$REPO/.prwitness/policy.yaml"
 expect "policy adds evidence"        0 'reason: policy.yaml: risk low'                     -- verify --head main --rounds "$ROUNDS" --format md
 rm "$REPO/.prwitness/policy.yaml"
+# Page views exported from analytics weigh risk: the events page gets most of them.
+printf 'path,views\n/events,8000\n/,2000\n' > "$REPO/.prwitness/usage.csv"
+expect "usage weighs risk"           1 'Risk.*80% of page views'                           -- verify --head n-plus-one --flows events --rounds 5 --format md
+rm "$REPO/.prwitness/usage.csv"
 
 [ "$failures" = 0 ] && echo "e2e: all passed" || { echo "e2e: $failures failed"; exit 1; }

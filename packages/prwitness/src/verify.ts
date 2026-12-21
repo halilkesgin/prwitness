@@ -16,6 +16,7 @@ import { RUN_SCHEMA, type RunRecord } from "./report.js";
 import { assessRisk } from "./risk.js";
 import { connectSql } from "./sql.js";
 import { saveRun } from "./store.js";
+import { loadUsage, usageReason } from "./usage.js";
 
 export type VerifyOptions = {
   base?: string;
@@ -36,7 +37,11 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
   const intent = opts.intent ? loadIntent(opts.intent, repo) : null;
   const changed = changedFiles(repo, base.sha, head.sha);
   const provenance = provenanceOrNull(repo, base.sha, head.sha);
-  const risk = riskOrNull(repo, base.sha, changed, provenance);
+  // Impact by imports and coverage, before the policy can widen it: usage weighs only what the change reaches.
+  const coverage = loadCoverageMap(repo, base.sha);
+  const graphImpact = opts.flows?.length ? null : analyzeImpact(repo, config.flows, changed, coverage);
+  const busy = busyReason(repo, config.flows, opts.flows ?? graphImpact?.flows ?? []);
+  const risk = riskOrNull(repo, base.sha, changed, provenance, busy ? [busy] : []);
   // The policy adds evidence for riskier changes; explicit flags still decide.
   const evidence = (risk && policy?.[risk.tier]) || {};
   const rounds = opts.rounds ?? evidence.rounds ?? config.rounds;
@@ -56,7 +61,7 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
           allFlows: true,
           why: opts.allFlows ? "--all-flows" : `policy.yaml: risk ${risk!.tier}`,
         }
-      : analyzeImpact(repo, config.flows, changed, loadCoverageMap(repo, base.sha));
+      : graphImpact!;
   const selected = new Set([...impact.flows, ...(intent ? intentFlows(intent, config.flows) : [])]);
   const flows: Flow[] = config.flows.filter((f) => selected.has(f.id));
 
@@ -212,9 +217,26 @@ function provenanceOrNull(repo: string, base: string, head: string) {
   }
 }
 
-function riskOrNull(repo: string, base: string, changed: string[], provenance: RunRecord["provenance"]) {
+/** Usage is optional context: a broken export is reported and skipped, never a failed run. */
+function busyReason(repo: string, flows: Flow[], affected: string[]): string | null {
   try {
-    return assessRisk(repo, base, changed, provenance);
+    const usage = loadUsage(repo);
+    return (
+      usage &&
+      usageReason(
+        usage,
+        flows.filter((f) => affected.includes(f.id)),
+      )
+    );
+  } catch (e) {
+    progress(`usage not read: ${(e as Error).message.split("\n")[0]}`);
+    return null;
+  }
+}
+
+function riskOrNull(repo: string, base: string, changed: string[], provenance: RunRecord["provenance"], extra: string[]) {
+  try {
+    return assessRisk(repo, base, changed, provenance, extra);
   } catch (e) {
     progress(`risk not assessed: ${(e as Error).message.split("\n")[0]}`);
     return null;

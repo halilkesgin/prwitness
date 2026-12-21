@@ -17,8 +17,15 @@ const REVERT = /^revert\b|\bhotfix\b/i;
 
 type Commit = { subject: string; files: string[] };
 
-export function assessRisk(repo: string, base: string, changed: string[], provenance: Provenance | null | undefined): Risk {
-  return riskFromHistory(history(repo, base), changed, provenance, (f) => existsAt(repo, base, f));
+/** `extra` are reasons from outside git history, such as how busy the affected pages are (usage.ts). */
+export function assessRisk(
+  repo: string,
+  base: string,
+  changed: string[],
+  provenance: Provenance | null | undefined,
+  extra: string[] = [],
+): Risk {
+  return riskFromHistory(history(repo, base), changed, provenance, (f) => existsAt(repo, base, f), extra);
 }
 
 /** Pure, so the rules can be tested without building a repository for each. */
@@ -27,6 +34,7 @@ export function riskFromHistory(
   changed: string[],
   provenance: Provenance | null | undefined,
   exists: (file: string) => boolean,
+  extra: string[] = [],
 ): Risk {
   const reasons: string[] = [];
   const touches = new Map<string, number>();
@@ -59,6 +67,7 @@ export function riskFromHistory(
   if (ai !== null && ai >= AI_SHARE)
     reasons.push(`AI wrote ${Math.round(ai * 100)}% of ${provenance!.aiLines === null ? "the commits" : "the added lines"}`);
 
+  reasons.push(...extra);
   const tier = reasons.length >= 2 ? "high" : reasons.length === 1 ? "medium" : "low";
   return { tier, reasons, window: commits.length };
 }

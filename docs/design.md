@@ -55,7 +55,7 @@ Note: some of these surveys come from companies that sell review tools, so they 
 | Finds the flows affected by the changed files and runs only those                 | Need a server, an account or a paid API                                     |
 | Uses a policy file to decide how much evidence each risk tier needs               | Promise speedups it hasn't measured                                         |
 
-**Later, optional** — If a team already uses OpenTelemetry or PostHog, PRWitness could read that data to answer "is this flow used often?" The answer would feed the risk tier. PRWitness would only read it, never collect it.
+**Optional** — If a team already uses OpenTelemetry or PostHog, PRWitness reads an export of page views per path (`.prwitness/usage.csv`) to answer "are the pages this change reaches used often?" The answer feeds the risk tier. PRWitness only reads the file, never calls those services and never collects usage.
 
 ## 5. How it works
 

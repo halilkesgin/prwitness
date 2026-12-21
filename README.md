@@ -204,8 +204,20 @@ The **risk tier** (low, medium, high) says how much attention a change needs. It
 - a changed source file took part in a revert or hotfix
 - a file that changes with this one at least 80% of the time is missing from the change
 - AI wrote at least 80% of the change
+- the affected pages get at least 20% of all page views (only with a usage export, below)
 
 No rule makes it low, one makes it medium, two or more make it high. Only source files count, in any language; docs and changelogs don't. There's no model and no hidden score. Risk is context for reviewers and doesn't change pass or fail.
+
+**Usage.** A change to a page most people use deserves more attention than one to a page few visit. If the team already has analytics, export page views per path to `.prwitness/usage.csv` (`path,views`, header and extra columns allowed) or `.prwitness/usage.json` (`{"/events": 6000}`). PRWitness only reads that file: it never calls PostHog or an OpenTelemetry backend and never collects usage itself. Ids are matched to routes, so `/events/42`, `/events/[id]` and `/events/:id` count as one page. From PostHog, for example, a SQL insight exported as CSV:
+
+```sql
+SELECT properties.$pathname AS path, count() AS views
+FROM events
+WHERE event = '$pageview' AND timestamp > now() - INTERVAL 30 DAY
+GROUP BY path ORDER BY views DESC
+```
+
+From OpenTelemetry, count server spans by `http.route` in your tracing backend and export the same two columns. Refresh it now and then; it doesn't need to be exact.
 
 **Policy.** `.prwitness/policy.yaml` (optional) says how much to *measure* for each tier, so riskier changes get more evidence:
 
