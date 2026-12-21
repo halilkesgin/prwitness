@@ -40,11 +40,20 @@ const StepSchema = z
       ctx.addIssue({ code: "custom", message: "'fill' and 'value' go together", path: [s.fill === undefined ? "value" : "fill"] });
     if ((s.press === undefined) !== (s.key === undefined))
       ctx.addIssue({ code: "custom", message: "'press' and 'key' go together", path: [s.press === undefined ? "key" : "press"] });
-    // Secrets stay out of the YAML: a missing variable would silently type an empty password.
-    for (const name of [...(s.value ?? "").matchAll(ENV_REF)].map((m) => m[1]!))
-      if (process.env[name] === undefined)
-        ctx.addIssue({ code: "custom", message: `environment variable ${name} is not set`, path: ["value"] });
+    missingEnv(s.value, ["value"], ctx);
   });
+
+/** Secrets stay out of the YAML. A missing variable would silently send an empty password or token. */
+function missingEnv(text: string | undefined, path: (string | number)[], ctx: z.RefinementCtx): void {
+  for (const name of [...(text ?? "").matchAll(ENV_REF)].map((m) => m[1]!))
+    if (process.env[name] === undefined) ctx.addIssue({ code: "custom", message: `environment variable ${name} is not set`, path });
+}
+
+const withEnv = (text: string) => text.replace(ENV_REF, (_, name: string) => process.env[name] ?? "");
+
+const HTTP_METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"] as const;
+const BROWSER_ONLY = ["ready", "empty", "before", "from", "link", "prefetch"] as const;
+const API_ONLY = ["method", "headers", "body"] as const;
 
 const FlowSchema = z
   .strictObject({
@@ -53,13 +62,24 @@ const FlowSchema = z
     ready: z.string().optional(),
     empty: z.string().optional(),
     entry: z.array(z.string()).optional(),
-    visit: z.enum(["first", "repeat", "navigate"]).optional(),
+    visit: z.enum(["first", "repeat", "navigate", "api"]).optional(),
     from: z.string().startsWith("/").optional(),
     link: z.string().optional(),
     prefetch: z.boolean().optional(),
     before: z.array(StepSchema).optional(),
+    method: z.enum(HTTP_METHODS).optional(),
+    headers: z.record(z.string(), z.string()).optional(),
+    body: z.string().optional(),
   })
   .superRefine((f, ctx) => {
+    if (f.visit === "api") {
+      for (const key of BROWSER_ONLY)
+        if (f[key] !== undefined) ctx.addIssue({ code: "custom", message: `'${key}' needs a browser, so it doesn't apply to visit: api` });
+      for (const [name, value] of Object.entries(f.headers ?? {})) missingEnv(value, ["headers", name], ctx);
+      missingEnv(f.body, ["body"], ctx);
+      return;
+    }
+    for (const key of API_ONLY) if (f[key] !== undefined) ctx.addIssue({ code: "custom", message: `'${key}' only applies to visit: api` });
     if (f.visit === "navigate" && !f.from && !f.before?.length)
       ctx.addIssue({ code: "custom", message: "visit: navigate needs 'from', the page to click from (or 'before' steps that end there)" });
     if (f.visit !== "navigate")
@@ -98,6 +118,8 @@ export type Step = { action: (typeof STEP_ACTIONS)[number]; target: string; valu
  * `visit`: first = fresh browser, direct load · repeat = second load in the same browser (warm caches) ·
  * navigate = load `from`, click `link`, time from the click. `prefetch: false` blocks Next.js router prefetches.
  * `before` steps run first in the same browser (a login, a filled form) and are never part of the measurement.
+ * api = one HTTP request, no browser: for JSON APIs and backends in any language. `method`, `headers` and `body`
+ * belong to it.
  */
 export type Flow = {
   before: Step[];
@@ -106,10 +128,11 @@ export type Flow = {
   ready: string;
   empty: string;
   entry?: string[];
-  visit: "first" | "repeat" | "navigate";
+  visit: "first" | "repeat" | "navigate" | "api";
   from?: string;
   link?: string;
   prefetch?: boolean;
+  request?: { method: (typeof HTTP_METHODS)[number]; headers: Record<string, string>; body?: string };
 };
 
 export type Config = {
@@ -143,13 +166,22 @@ export function loadConfig(repo: string): Config {
       urlEnv: raw.database.url_env ?? "DATABASE_URL",
       seed: raw.database.seed,
     },
-    flows: raw.flows.map((f) => ({
+    flows: raw.flows.map(({ method, headers, body, ...f }) => ({
       ...f,
       before: (f.before ?? []).map(toStep),
       ready: f.ready ?? DEFAULT_READY,
       empty: f.empty ?? DEFAULT_EMPTY,
       visit: f.visit ?? "first",
       ...(f.visit === "navigate" ? { link: f.link ?? `a[href="${f.path}"]`, prefetch: f.prefetch ?? true } : {}),
+      ...(f.visit === "api"
+        ? {
+            request: {
+              method: method ?? "GET",
+              headers: Object.fromEntries(Object.entries(headers ?? {}).map(([k, v]) => [k, withEnv(v)])),
+              ...(body === undefined ? {} : { body: withEnv(body) }),
+            },
+          }
+        : {}),
     })),
     rounds: raw.runs?.rounds ?? 15,
     warmup: raw.runs?.warmup ?? 2,
@@ -159,7 +191,7 @@ export function loadConfig(repo: string): Config {
 
 function toStep(s: z.infer<typeof StepSchema>): Step {
   const action = STEP_ACTIONS.find((a) => s[a] !== undefined)!;
-  const value = s.value?.replace(ENV_REF, (_, name: string) => process.env[name] ?? "") ?? s.key;
+  const value = (s.value === undefined ? undefined : withEnv(s.value)) ?? s.key;
   return { action, target: s[action]!, ...(value === undefined ? {} : { value }) };
 }
 

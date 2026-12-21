@@ -38,6 +38,10 @@ describe("nextAppRouterEntries", () => {
     expect(nextAppRouterEntries(dir, "/about")).toEqual(["app/(marketing)/about/page.tsx", "app/layout.tsx"]);
     expect(nextAppRouterEntries(dir, "/missing")).toEqual([]);
   });
+  it("resolves a route handler without layouts", () => {
+    const { dir: api } = makeRepo({ "app/layout.tsx": "", "app/api/events/[id]/route.ts": "export function GET() {}" });
+    expect(nextAppRouterEntries(api, "/api/events/7")).toEqual(["app/api/events/[id]/route.ts"]);
+  });
 });
 
 describe("analyzeImpact", () => {

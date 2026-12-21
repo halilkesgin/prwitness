@@ -67,7 +67,8 @@ export function analyzeFlow(flow: Flow, s: FlowSamples, minMs: number, sqlUnavai
       ok(arm)
         .map(def.value)
         .filter((v): v is number => typeof v === "number");
-    if (flow.visit === "navigate" && (def.metric === "ttfb_ms" || def.metric === "hydration_ms")) {
+    const unmeasured = notMeasured(flow, def.metric);
+    if (unmeasured) {
       findings.push({
         kind: "metric",
         flow: flow.id,
@@ -75,7 +76,7 @@ export function analyzeFlow(flow: Flow, s: FlowSamples, minMs: number, sqlUnavai
         unit: def.unit,
         changed: false,
         verdict: "n/a",
-        note: "not measured for in-app navigation",
+        note: unmeasured,
       });
       continue;
     }
@@ -169,6 +170,13 @@ export function analyzeFlow(flow: Flow, s: FlowSamples, minMs: number, sqlUnavai
     });
   }
   return findings;
+}
+
+/** Metrics a kind of visit cannot observe, with the reason shown instead of a number. */
+function notMeasured(flow: Flow, metric: Metric): string | null {
+  if (flow.visit === "navigate" && (metric === "ttfb_ms" || metric === "hydration_ms")) return "not measured for in-app navigation";
+  if (flow.visit === "api" && (metric === "hydration_ms" || metric === "console_errors")) return "no browser in an API flow";
+  return null;
 }
 
 function evidenceFor(metric: Metric, s: FlowSamples): Record<string, unknown> {

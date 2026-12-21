@@ -71,6 +71,28 @@ describe("loadConfig", () => {
     expect(flow).toMatchObject({ visit: "navigate", link: "button" });
     expect(flow?.from).toBeUndefined();
   });
+
+  it("reads an API flow's request, with headers from the environment", () => {
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: the literal ${VAR} syntax of config.yaml is what is tested
+    const ref = "${PRWITNESS_TEST_TOKEN}";
+    const api = `  - id: api\n    path: /api/events\n    visit: api\n    method: POST\n    headers:\n      authorization: Bearer ${ref}\n    body: '{"n":1}'\n`;
+    process.env.PRWITNESS_TEST_TOKEN = "t0k";
+    try {
+      expect(withFlow(api).flows[0]?.request).toEqual({ method: "POST", headers: { authorization: "Bearer t0k" }, body: '{"n":1}' });
+    } finally {
+      delete process.env.PRWITNESS_TEST_TOKEN;
+    }
+    expect(() => withFlow(api)).toThrow(/headers\.authorization: environment variable PRWITNESS_TEST_TOKEN is not set/);
+    expect(withFlow("  - id: api\n    path: /api\n    visit: api\n").flows[0]?.request).toEqual({ method: "GET", headers: {} });
+    expect(withFlow("  - id: home\n    path: /\n").flows[0]?.request).toBeUndefined();
+  });
+  it("keeps browser and API keys apart", () => {
+    expect(() => withFlow("  - id: api\n    path: /api\n    visit: api\n    ready: main\n")).toThrow(/'ready' needs a browser/);
+    expect(() => withFlow("  - id: api\n    path: /api\n    visit: api\n    before:\n      - goto: /login\n")).toThrow(
+      /'before' needs a browser/,
+    );
+    expect(() => withFlow("  - id: home\n    path: /\n    method: POST\n")).toThrow(/'method' only applies to visit: api/);
+  });
 });
 
 describe("parseRounds", () => {

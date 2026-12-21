@@ -1,3 +1,4 @@
+import { request as httpRequest } from "node:http";
 import pg from "pg";
 import type { Browser, Page, Request } from "playwright";
 import { launchChromium } from "./browser.js";
@@ -84,17 +85,15 @@ export function normalizeRequest(method: string, url: string): string {
 }
 
 export class Measurer {
-  private browser!: Browser;
+  private browser: Browser | null = null;
   private admin: pg.Client | null = null;
   sqlUnavailable: string | null = null;
-  browserVersion = "not started";
+  browserVersion = "not started (only API flows ran)";
   postgresVersion: string | null = null;
 
   constructor(private adminUrl?: string) {}
 
   async open(): Promise<void> {
-    this.browser = (await launchChromium()).browser;
-    this.browserVersion = `chromium ${this.browser.version()}`;
     if (!this.adminUrl) {
       this.sqlUnavailable = "no database configured";
       return;
@@ -116,11 +115,28 @@ export class Measurer {
     await this.admin?.end();
   }
 
+  /** Started on the first browser visit, so a run of only API flows never needs Chromium. */
+  private async ensureBrowser(): Promise<Browser> {
+    if (!this.browser) {
+      this.browser = (await launchChromium()).browser;
+      this.browserVersion = `chromium ${this.browser.version()}`;
+    }
+    return this.browser;
+  }
+
   async visit(flow: Flow, target: Target): Promise<Sample> {
     const dbOid = await this.dbOid(target.dbName);
-    const url = (path: string) => `http://127.0.0.1:${target.port}${path}`;
+    // A browser visit resets the counters itself, after the steps that are not measured.
+    if (flow.request && dbOid !== null) await this.admin!.query("select pg_stat_statements_reset(0, $1, 0)", [dbOid]);
+    const sample = flow.request ? await requestOnce(flow.path, flow.request, target.port) : await this.browse(flow, target, dbOid);
+    if (dbOid !== null) await this.readSql(sample, dbOid);
+    return sample;
+  }
 
-    const context = await this.browser.newContext(); // fresh state; repeat and navigate warm it up below
+  private async browse(flow: Flow, target: Target, dbOid: number | null): Promise<Sample> {
+    const url = (path: string) => `http://127.0.0.1:${target.port}${path}`;
+    const browser = await this.ensureBrowser();
+    const context = await browser.newContext(); // fresh state; repeat and navigate warm it up below
     await context.addInitScript(READY_SCRIPT(flow.ready, flow.empty));
     const blocked = (r: Request) => flow.visit === "navigate" && flow.prefetch === false && !!r.headers()["next-router-prefetch"];
     if (flow.visit === "navigate" && flow.prefetch === false)
@@ -211,18 +227,18 @@ export class Measurer {
     } finally {
       await context.close();
     }
-
-    if (dbOid !== null) {
-      const { rows } = await this.admin!.query<{ query: string; calls: string }>(
-        `select query, calls from pg_stat_statements
-          where dbid = $1 and query not ilike '%pg_stat_statements%'
-          order by calls desc`,
-        [dbOid],
-      );
-      sample.sqlQueries = rows.reduce((sum, r) => sum + Number(r.calls), 0);
-      sample.sqlTop = rows.slice(0, 25).map((r) => ({ calls: Number(r.calls), query: r.query.replace(/\s+/g, " ").trim().slice(0, 160) }));
-    }
     return sample;
+  }
+
+  private async readSql(sample: Sample, dbOid: number): Promise<void> {
+    const { rows } = await this.admin!.query<{ query: string; calls: string }>(
+      `select query, calls from pg_stat_statements
+        where dbid = $1 and query not ilike '%pg_stat_statements%'
+        order by calls desc`,
+      [dbOid],
+    );
+    sample.sqlQueries = rows.reduce((sum, r) => sum + Number(r.calls), 0);
+    sample.sqlTop = rows.slice(0, 25).map((r) => ({ calls: Number(r.calls), query: r.query.replace(/\s+/g, " ").trim().slice(0, 160) }));
   }
 
   private oidCache = new Map<string, number>();
@@ -235,6 +251,46 @@ export class Measurer {
     this.oidCache.set(name, rows[0].oid);
     return rows[0].oid;
   }
+}
+
+/**
+ * One HTTP request on a new connection, so every visit pays the same connection cost. ready_ms is the time until
+ * the whole body has arrived, ttfb_ms until the response headers.
+ */
+export function requestOnce(path: string, req: NonNullable<Flow["request"]>, port: number): Promise<Sample> {
+  const sample: Sample = {
+    status: "ok",
+    readyMs: null,
+    interactiveMs: null,
+    ttfbMs: null,
+    sqlQueries: null,
+    sqlTop: [],
+    requests: [],
+    errors: [],
+  };
+  const fail = (status: Sample["status"], detail: string) => Object.assign(sample, { status, detail: redact(detail) });
+  const start = performance.now();
+  return new Promise((resolve) => {
+    const r = httpRequest(
+      { host: "127.0.0.1", port, path, method: req.method, headers: req.headers, agent: false, timeout: 20_000 },
+      (res) => {
+        sample.ttfbMs = performance.now() - start;
+        res.on("data", () => {});
+        res.on("end", () => {
+          sample.readyMs = performance.now() - start;
+          if ((res.statusCode ?? 0) >= 400) fail("http-error", `HTTP ${res.statusCode}`);
+          resolve(sample);
+        });
+        res.on("error", (e) => resolve(fail("error", e.message)));
+      },
+    );
+    r.on("timeout", () => {
+      r.destroy();
+      resolve(fail("timeout", `no complete response to ${req.method} ${path} within 20s`));
+    });
+    r.on("error", (e) => resolve(sample.status === "ok" ? fail("error", e.message) : sample));
+    r.end(req.body);
+  });
 }
 
 class StepError extends Error {}

@@ -42,6 +42,20 @@ describe("analyzeFlow", () => {
     expect(findings.find((f) => f.metric === "ready_ms")?.verdict).toBe("unchanged");
   });
 
+  it("doesn't compare hydration or console errors for an API flow, and still catches more SQL", () => {
+    const api = { ...flow, visit: "api" as const };
+    const apiSample = (sql: number) => ({ ...sample(8, sql, []), interactiveMs: null });
+    const findings = analyzeFlow(
+      api,
+      samples(() => apiSample(51)),
+      5,
+      null,
+    );
+    for (const metric of ["hydration_ms", "console_errors"])
+      expect(findings.find((f) => f.metric === metric)).toMatchObject({ verdict: "n/a", note: "no browser in an API flow" });
+    expect(findings.find((f) => f.metric === "sql_queries")).toMatchObject({ verdict: "changed", base: 1, head: 51 });
+  });
+
   it("says so when head shows the empty state instead of content", () => {
     const s = samples(() => ({ ...sample(8, 1), status: "empty", readyMs: null, detail: "empty state shown" }));
     const f = analyzeFlow({ ...flow, empty: '[data-prwitness-ready="empty"]' }, s, 5, null).find((x) => x.kind === "failures");

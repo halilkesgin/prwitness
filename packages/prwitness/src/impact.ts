@@ -1,10 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join, relative, sep } from "node:path";
 import type { Flow } from "./config.js";
 import type { CoverageMap } from "./coverage.js";
 
 const CODE_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
-const PAGE_FILE = /^page\.(tsx|ts|jsx|js)$/;
+// A route handler (app/api/x/route.ts) answers the URL the same way a page does, for API flows.
+const PAGE_FILE = /^(page|route)\.(tsx|ts|jsx|js)$/;
 const ROUTE_LEVEL_FILES = /^(layout|template|loading|error|not-found)\.(tsx|ts|jsx|js)$/;
 
 /** Files that can change every page at once. A change here runs all flows. */
@@ -74,7 +75,8 @@ export function nextAppRouterEntries(repo: string, urlPath: string): string[] {
     const page = findPage(root, urlPath.split("?")[0]!.split("/").filter(Boolean));
     if (!page) continue;
     const files = [page];
-    for (let dir = dirname(page); ; dir = dirname(dir)) {
+    // Layouts wrap pages only; a route handler's response never passes through them.
+    for (let dir = dirname(page); !/^route\./.test(basename(page)); dir = dirname(dir)) {
       for (const name of safeReaddir(dir)) if (ROUTE_LEVEL_FILES.test(name)) files.push(join(dir, name));
       if (dir === root) break;
     }

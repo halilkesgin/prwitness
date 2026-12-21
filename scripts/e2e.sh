@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end test: build the CLI, create the example repo, and check that PRWitness
 #   - passes when nothing changed, and records which files each flow runs (coverage map),
-#   - catches the N+1 query and the delay, also on a repeat visit, an in-app navigation and a page behind a login,
+#   - catches the N+1 query and the delay, also on a repeat visit, an in-app navigation, a page behind a login
+#     and a JSON endpoint measured without a browser,
 #   - flags a change to a flow the intent protects,
 #   - catches slower hydration when the HTML is unchanged,
 #   - tells an empty list apart from real content.
@@ -37,6 +38,8 @@ expect "report reprints last run"     0 'events ready_ms \+1[0-9]{2}'           
 expect "in-app navigation is timed"  0 'home-to-events ready_ms \+1[0-9]{2}'               -- report --format agent
 # The account page is behind a login: its before steps sign in, so the N+1 shows up there too (10 events).
 expect "signed-in flow is measured"  0 'account sql_queries \+10'                          -- report --format agent
+# The JSON endpoint is measured without a browser: same N+1 (50 events).
+expect "API flow is measured"        0 'events-api sql_queries \+50'                      -- report --format agent
 expect "protected flow contradicts"  1 'event-detail ready_ms .* contradicts'             -- verify --head protected-flow --intent .prwitness/intents/events-pagination.yaml --rounds "$ROUNDS"
 # Finding IDs depend on which metrics changed, so look the SQL finding up instead of assuming its number.
 sql_id="$(cd "$REPO" && $CLI report --format agent | awk '/sql_queries/ { print $1; exit }')"

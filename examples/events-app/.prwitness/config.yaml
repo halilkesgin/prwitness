@@ -43,6 +43,9 @@ flows:
         value: demo # use ${MY_ENV_VAR} for real secrets
       - click: 'button[type="submit"]'
       - wait: '[data-prwitness-ready="true"]'
+  - id: events-api # a JSON endpoint: one HTTP request on a new connection, no browser
+    path: /api/events
+    visit: api
 
 runs:
   rounds: 15

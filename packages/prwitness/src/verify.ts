@@ -70,7 +70,7 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
 
   if (flows.length) {
     const measurer = new Measurer(config.database?.adminUrl);
-    await ensureChromium();
+    if (flows.some((f) => f.visit !== "api")) await ensureChromium();
     try {
       const pBase = await prepare(repo, config, "base", base);
       const pHead = await prepare(repo, config, "head", head);
@@ -82,7 +82,6 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
       const [a, b, h] = await Promise.all([startServer(pBase, config), startServer(pBase, config), startServer(pHead, config)]);
       await measurer.open();
       sqlUnavailable = measurer.sqlUnavailable;
-      browserVersion = measurer.browserVersion;
       postgresVersion = measurer.postgresVersion;
       const targets = {
         A: { port: a.port, dbName: pBase.dbName },
@@ -107,6 +106,7 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
         samples[flow.id] = s;
         findings.push(...analyzeFlow(flow, s, config.minMs, sqlUnavailable));
       }
+      browserVersion = measurer.browserVersion;
       if (!loadCoverageMap(repo, base.sha)) await recordCoverageMap(repo, config, pBase, measurer);
     } finally {
       await measurer.close().catch(() => {});
