@@ -19,7 +19,7 @@ F2 ⚠ events sql_queries +50 (1 → 51, noise ±0.5) more: 50× select name, ci
 details: prwitness show F1 · full report: prwitness report --format md
 ```
 
-> **Status:** early (0.x). It works end to end on Next.js App Router apps with Postgres. Install it from npm (`npx prwitness init`) or run it from source (below).
+> **Status:** early (0.x). It works end to end on Next.js App Router apps, with examples for Express, React and Vue (Vite), Nuxt and SvelteKit, and API flows for backends in any language. SQL is counted on Postgres and MySQL, or from OpenTelemetry traces. Install it from npm (`npx prwitness init`) or run it from source (below).
 
 ## Contents
 
@@ -32,6 +32,7 @@ details: prwitness show F1 · full report: prwitness report --format md
 - [Commands](#commands)
 - [GitHub Action](#github-action)
 - [Coding agents](#coding-agents)
+- [Evaluating agents](#evaluating-agents)
 - [What it is not](#what-it-is-not)
 - [Limitations](#limitations)
 - [Contributing](#contributing)
@@ -355,6 +356,8 @@ regressed · intent 100% met · 2 unexpected · 3f9c2a1 (2026-12-21T10-02-11-512
 - Results depend on the machine. CI runners are noisier than laptops; the noise band adapts, but small changes may go undetected. Measured: server delays of 5 ms on a laptop and 10 ms on a GitHub runner were caught every time, with no false positives in 15 no-change runs ([detection limit](docs/detection-limit.md)).
 
 ## Documentation
+
+The same docs as a website: [halilkesgin.github.io/prwitness](https://halilkesgin.github.io/prwitness/), generated from this README and `docs/` (`cd site && npm install && npm run dev`).
 
 - [Design](docs/design.md): the why, the measurement rules and the architecture
 - [Detection limit](docs/detection-limit.md): how small a change is caught, and how often a non-change is flagged

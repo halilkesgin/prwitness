@@ -1,0 +1,15 @@
+{
+  "name": "prwitness-site",
+  "private": true,
+  "type": "module",
+  "description": "The PRWitness documentation site, generated from README.md, docs/ and the changelog.",
+  "scripts": {
+    "pages": "node build-pages.mjs",
+    "dev": "node build-pages.mjs && vitepress dev",
+    "build": "node build-pages.mjs && vitepress build",
+    "preview": "vitepress preview"
+  },
+  "devDependencies": {
+    "vitepress": "1.6.4"
+  }
+}
