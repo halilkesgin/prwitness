@@ -100,7 +100,7 @@ Still open from the MVP plan:
 - [ ] MySQL and SQLite query probes.
 - [ ] Optional OpenTelemetry or PostHog reading to weigh risk by how much a flow is used.
 - [ ] Evaluation mode for AI labs: score agent output with intent and behavior evidence.
-- [ ] MCP server, only if measured token cost justifies it.
+- [x] MCP server, only if measured token cost justifies it. Measured: it doesn't ([mcp-cost.md](mcp-cost.md)).
 - [ ] Documentation site.
 
 ## Later — on demand

@@ -322,6 +322,7 @@ The output is built for small context windows. A passing run is two lines. A fai
 
 - [Design](docs/design.md): the why, the measurement rules and the architecture
 - [Detection limit](docs/detection-limit.md): how small a change is caught, and how often a non-change is flagged
+- [MCP server: measured token cost](docs/mcp-cost.md): why agents call the CLI and there is no MCP server
 - [Roadmap](docs/roadmap.md): what's done and what's next
 - [Spike results](docs/spike-2026-12.md): the experiment that proved the approach
 - [Maintainers guide](docs/maintainers.md): how we work on GitHub
