@@ -222,7 +222,7 @@ Inherited from BenchSage. These are what make the reports trustworthy.
 | Details on demand: `prwitness show F3`                                                   | The agent reads only the finding it's investigating                             |
 | All green means one line and exit code 0                                               | No report to read on a passing PR                                               |
 | Only the affected flows run                                                            | Fewer findings, shorter output, less waiting                                    |
-| No MCP server in the MVP. The agent calls the CLI through the shell                    | MCP tool schemas load into every session. A CLI costs nothing until it's called |
+| No MCP server. The agent calls the CLI through the shell ([measured](mcp-cost.md))      | MCP tool schemas load into every session. A CLI costs nothing until it's called |
 | Short `SKILL.md`, details under `references/`                                          | Only the name and description load at startup                                   |
 | base results cached by commit SHA                                                      | The same base never runs twice                                                  |
 | Short, actionable errors: `intent.yaml:7 unknown field 'netwrk'`                       | No stack traces to read                                                         |
