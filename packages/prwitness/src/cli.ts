@@ -8,6 +8,7 @@ import { loadCoverageMap } from "./coverage.js";
 import { changedFiles, repoRoot, resolveRef, snapshotWorkingTree } from "./git.js";
 import { analyzeImpact } from "./impact.js";
 import { init } from "./init.js";
+import { errorText } from "./proc.js";
 import { type RunRecord, renderAgent, renderFinding, renderMarkdown } from "./report.js";
 import { runJsonSchema } from "./schema.js";
 import { loadRun } from "./store.js";
@@ -142,7 +143,7 @@ intentCmd
 
 program.parseAsync().catch((e: unknown) => {
   if (e instanceof UserError) console.error(`prwitness: ${e.message}`);
-  else console.error(`prwitness: ${(e as Error).message ?? e}`);
+  else console.error(`prwitness: ${errorText(e)}`);
   if (process.env.PRWITNESS_DEBUG && e instanceof Error) console.error(e.stack);
   process.exit(2);
 });

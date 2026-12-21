@@ -1,8 +1,9 @@
 import { request as httpRequest } from "node:http";
-import pg from "pg";
+import type pg from "pg";
 import type { Browser, Page, Request } from "playwright";
 import { launchChromium } from "./browser.js";
 import type { Flow, Step } from "./config.js";
+import { connectAdmin } from "./prepare.js";
 import { redact } from "./redact.js";
 
 import type { Sample } from "./schema.js";
@@ -98,8 +99,7 @@ export class Measurer {
       this.sqlUnavailable = "no database configured";
       return;
     }
-    this.admin = new pg.Client({ connectionString: this.adminUrl });
-    await this.admin.connect();
+    this.admin = await connectAdmin(this.adminUrl);
     const { rows } = await this.admin.query<{ server_version: string }>("show server_version");
     this.postgresVersion = rows[0]?.server_version ?? null;
     try {

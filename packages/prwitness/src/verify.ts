@@ -8,7 +8,7 @@ import { CoverageRecorder, executedSources, loadCoverageMap, saveCoverageMap } f
 import { changedFiles, type Revision, resolveRef, snapshotWorkingTree } from "./git.js";
 import { analyzeImpact } from "./impact.js";
 import { Measurer } from "./measure.js";
-import { type Prepared, prepare, startServer, workRoot } from "./prepare.js";
+import { connectAdmin, type Prepared, prepare, startServer, workRoot } from "./prepare.js";
 import { progress, stopAll } from "./proc.js";
 import { readProvenance } from "./provenance.js";
 import { RUN_SCHEMA, type RunRecord } from "./report.js";
@@ -71,6 +71,8 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
   if (flows.length) {
     const measurer = new Measurer(config.database?.adminUrl);
     if (flows.some((f) => f.visit !== "api")) await ensureChromium();
+    // Fail before minutes of installs and builds, not after.
+    if (config.database) await (await connectAdmin(config.database.adminUrl)).end();
     try {
       const pBase = await prepare(repo, config, "base", base);
       const pHead = await prepare(repo, config, "head", head);

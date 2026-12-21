@@ -107,3 +107,9 @@ export function tail(text: string, lines: number): string {
 export function progress(message: string): void {
   if (process.stderr.isTTY || process.env.PRWITNESS_VERBOSE) process.stderr.write(`· ${message}\n`);
 }
+
+/** Node reports a refused connection to every resolved address as an AggregateError with an empty message. */
+export function errorText(e: unknown): string {
+  const err = e as Error & { code?: string; errors?: Error[] };
+  return err.message || err.errors?.[0]?.message || err.code || String(e);
+}

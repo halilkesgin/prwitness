@@ -3,9 +3,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import pg from "pg";
-import type { Config } from "./config.js";
+import { CONFIG_FILE, type Config, UserError } from "./config.js";
 import { checkoutWorktree, type Revision, shortSha } from "./git.js";
-import { freePort, progress, sh, startDetached, stop, waitForHttp } from "./proc.js";
+import { errorText, freePort, progress, sh, startDetached, stop, waitForHttp } from "./proc.js";
 
 export type Prepared = {
   role: "base" | "head";
@@ -101,9 +101,23 @@ export function withDatabase(url: string, db: string): string {
   return u.toString();
 }
 
-async function resetDatabase(adminUrl: string, db: string): Promise<void> {
+/** Connect to database.admin_url. A refused connection names the server and the setting, not a bare error code. */
+export async function connectAdmin(adminUrl: string): Promise<pg.Client> {
   const client = new pg.Client({ connectionString: adminUrl });
-  await client.connect();
+  try {
+    await client.connect();
+    return client;
+  } catch (e) {
+    await client.end().catch(() => {});
+    const u = new URL(adminUrl);
+    throw new UserError(
+      `could not connect to Postgres at ${u.hostname}:${u.port || 5432} (database.admin_url in ${CONFIG_FILE}): ${errorText(e)}. Is it running?`,
+    );
+  }
+}
+
+async function resetDatabase(adminUrl: string, db: string): Promise<void> {
+  const client = await connectAdmin(adminUrl);
   try {
     await client.query(`drop database if exists "${db}" with (force)`);
     await client.query(`create database "${db}"`);
