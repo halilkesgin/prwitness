@@ -1,4 +1,5 @@
 import { git } from "./git.js";
+import { isSourceFile } from "./impact.js";
 import type { Provenance, Risk } from "./schema.js";
 
 /**
@@ -13,7 +14,6 @@ const PARTNER_MIN = 5;
 const AI_SHARE = 0.8;
 const REVERT = /^revert\b|\bhotfix\b/i;
 // History rules look at source code in any language; docs and changelogs change often without risk.
-const SOURCE = /\.(?:[cm]?[jt]sx?|py|go|rb|java|kt|kts|scala|rs|php|cs|fs|swift|ex|exs|erl|clj|dart|lua|sql|vue|svelte|astro)$/i;
 
 type Commit = { subject: string; files: string[] };
 
@@ -32,7 +32,7 @@ export function riskFromHistory(
   const touches = new Map<string, number>();
   for (const c of commits) for (const f of c.files) touches.set(f, (touches.get(f) ?? 0) + 1);
   const inChange = new Set(changed);
-  const code = changed.filter((f) => SOURCE.test(f));
+  const code = changed.filter((f) => isSourceFile(f));
 
   const hot = code
     .map((f) => [f, touches.get(f) ?? 0] as const)
@@ -48,7 +48,7 @@ export function riskFromHistory(
     if (total < PARTNER_MIN) continue;
     const together = new Map<string, number>();
     for (const c of commits) if (c.files.includes(f)) for (const g of c.files) if (g !== f) together.set(g, (together.get(g) ?? 0) + 1);
-    const missing = [...together].find(([g, n]) => n / total >= PARTNER_SHARE && SOURCE.test(g) && !inChange.has(g) && exists(g));
+    const missing = [...together].find(([g, n]) => n / total >= PARTNER_SHARE && isSourceFile(g) && !inChange.has(g) && exists(g));
     if (missing) {
       reasons.push(`when ${f} changes, ${missing[0]} changes too (${Math.round((missing[1] / total) * 100)}%), but not in this change`);
       break; // one is enough to raise the tier; listing every pair would only repeat it

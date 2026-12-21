@@ -4,6 +4,11 @@ import type { Flow } from "./config.js";
 import type { CoverageMap } from "./coverage.js";
 
 const CODE_EXT = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts"];
+
+/** Source and server templates in any language. The import graph reads only JS and TS; the rest needs `entry` or coverage. */
+const SOURCE =
+  /\.(?:[cm]?[jt]sx?|py|go|rb|java|kt|kts|scala|rs|php|cs|fs|swift|ex|exs|heex|erl|clj|dart|lua|sql|vue|svelte|astro|html?|erb|haml|slim|jinja2?|j2|twig|hbs|ejs|mustache|liquid)$/i;
+export const isSourceFile = (file: string) => SOURCE.test(file);
 // A route handler (app/api/x/route.ts) answers the URL the same way a page does, for API flows.
 const PAGE_FILE = /^(page|route)\.(tsx|ts|jsx|js)$/;
 const ROUTE_LEVEL_FILES = /^(layout|template|loading|error|not-found)\.(tsx|ts|jsx|js)$/;
@@ -27,7 +32,7 @@ export function analyzeImpact(repo: string, flows: Flow[], changed: string[], co
   const global = changed.find((f) => GLOBAL_FILE.test(f) || f.startsWith("public/"));
   if (global) return all(`${global} affects every page`);
 
-  const code = changed.filter((f) => CODE_EXT.some((ext) => f.endsWith(ext)) && !isTestFile(f));
+  const code = changed.filter((f) => isSourceFile(f) && !isTestFile(f));
   if (!code.length) return { flows: [], reason: {}, allFlows: false, why: "no app code changed" };
 
   const graph = new ImportGraph(repo);
@@ -62,8 +67,13 @@ export function analyzeImpact(repo: string, flows: Flow[], changed: string[], co
   };
 }
 
+/** JS/TS, plus the usual Python, Go and Ruby test file names. */
 export function isTestFile(file: string): boolean {
-  return /(\.|\/)(test|spec)\.[cm]?[jt]sx?$/.test(file) || file.includes("__tests__/");
+  return (
+    /(\.|\/)(test|spec)\.[cm]?[jt]sx?$/.test(file) ||
+    file.includes("__tests__/") ||
+    /(^|\/)test_[^/]+\.py$|_test\.(py|go)$|_spec\.rb$|(^|\/)spec\/.+\.rb$/.test(file)
+  );
 }
 
 // ---------- Next.js App Router: URL path -> page + layouts ----------

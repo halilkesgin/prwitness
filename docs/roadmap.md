@@ -95,7 +95,7 @@ Still open from the MVP plan:
 
 ## V2 — Expansion (May 2027 onwards)
 
-- [ ] OpenTelemetry probe and a browserless API mode.
+- [x] OpenTelemetry probe and a browserless API mode.
 - [ ] Examples for React (Vite), Express, Vue, Nuxt and SvelteKit.
 - [ ] MySQL and SQLite query probes.
 - [ ] Optional OpenTelemetry or PostHog reading to weigh risk by how much a flow is used.

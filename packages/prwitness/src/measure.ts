@@ -3,6 +3,7 @@ import type pg from "pg";
 import type { Browser, Page, Request } from "playwright";
 import { launchChromium } from "./browser.js";
 import type { Flow, Step } from "./config.js";
+import { dbQuery, isDbSpan, type OtelReceiver, type Span } from "./otel.js";
 import { connectAdmin } from "./prepare.js";
 import { redact } from "./redact.js";
 
@@ -10,7 +11,7 @@ import type { Sample } from "./schema.js";
 
 export type { Sample };
 
-export type Target = { port: number; dbName?: string };
+export type Target = { port: number; dbName?: string; otel?: OtelReceiver };
 
 /**
  * "Ready" is when the selector appears. "Interactive" is the first React commit after which the ready element
@@ -126,14 +127,24 @@ export class Measurer {
 
   async visit(flow: Flow, target: Target): Promise<Sample> {
     const dbOid = await this.dbOid(target.dbName);
-    // A browser visit resets the counters itself, after the steps that are not measured.
-    if (flow.request && dbOid !== null) await this.admin!.query("select pg_stat_statements_reset(0, $1, 0)", [dbOid]);
-    const sample = flow.request ? await requestOnce(flow.path, flow.request, target.port) : await this.browse(flow, target, dbOid);
+    // pg_stat_statements is exact, so traces only count queries when it can't.
+    const otel = dbOid === null ? target.otel : undefined;
+    // Counting starts here: after before steps, a repeat visit's first load and a navigation's start page.
+    const startCounting = async () => {
+      if (dbOid !== null) await this.admin!.query("select pg_stat_statements_reset(0, $1, 0)", [dbOid]);
+      await otel?.reset();
+    };
+    let sample: Sample;
+    if (flow.request) {
+      await startCounting();
+      sample = await requestOnce(flow.path, flow.request, target.port);
+    } else sample = await this.browse(flow, target, startCounting);
     if (dbOid !== null) await this.readSql(sample, dbOid);
+    if (otel) countDbSpans(sample, await otel.take(), otel.instrumented);
     return sample;
   }
 
-  private async browse(flow: Flow, target: Target, dbOid: number | null): Promise<Sample> {
+  private async browse(flow: Flow, target: Target, startCounting: () => Promise<void>): Promise<Sample> {
     const url = (path: string) => `http://127.0.0.1:${target.port}${path}`;
     const browser = await this.ensureBrowser();
     const context = await browser.newContext(); // fresh state; repeat and navigate warm it up below
@@ -171,7 +182,7 @@ export class Measurer {
 
       requests.length = 0;
       errors.length = 0;
-      if (dbOid !== null) await this.admin!.query("select pg_stat_statements_reset(0, $1, 0)", [dbOid]);
+      await startCounting();
       if (flow.visit === "navigate") {
         await page.evaluate((path) => (window as unknown as PageState).__prwitnessArm(path), flow.path);
         await page.click(flow.link!, { timeout: 20_000 });
@@ -251,6 +262,18 @@ export class Measurer {
     this.oidCache.set(name, rows[0].oid);
     return rows[0].oid;
   }
+}
+
+/** Database spans as SQL queries, grouped by query text like pg_stat_statements. */
+export function countDbSpans(sample: Sample, spans: Span[], instrumented: boolean): void {
+  if (!instrumented) return; // nothing ever arrived: unknown, not zero
+  const calls = new Map<string, number>();
+  for (const query of spans.filter(isDbSpan).map((s) => dbQuery(s).slice(0, 160))) calls.set(query, (calls.get(query) ?? 0) + 1);
+  sample.sqlQueries = [...calls.values()].reduce((a, b) => a + b, 0);
+  sample.sqlTop = [...calls]
+    .map(([query, n]) => ({ calls: n, query }))
+    .sort((a, b) => b.calls - a.calls)
+    .slice(0, 25);
 }
 
 /**

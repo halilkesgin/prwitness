@@ -106,6 +106,7 @@ const ConfigSchema = z.strictObject({
     })
     .optional(),
   flows: z.array(FlowSchema).min(1),
+  probes: z.strictObject({ otel: z.boolean().optional() }).optional(),
   runs: z.strictObject({ rounds: z.number().int().min(MIN_ROUNDS).optional(), warmup: z.number().int().min(0).optional() }).optional(),
   thresholds: z.strictObject({ min_ms: z.number().min(0).optional() }).optional(),
 });
@@ -140,6 +141,8 @@ export type Config = {
   app: { install: string; build: string; start: string; healthPath: string; env: Record<string, string> };
   database?: { adminUrl: string; urlEnv: string; seed?: string };
   flows: Flow[];
+  /** Receive the app's OpenTelemetry traces and count database spans when pg_stat_statements can't. */
+  otel: boolean;
   rounds: number;
   warmup: number;
   minMs: number;
@@ -183,6 +186,7 @@ export function loadConfig(repo: string): Config {
           }
         : {}),
     })),
+    otel: raw.probes?.otel ?? false,
     rounds: raw.runs?.rounds ?? 15,
     warmup: raw.runs?.warmup ?? 2,
     minMs: raw.thresholds?.min_ms ?? 5,

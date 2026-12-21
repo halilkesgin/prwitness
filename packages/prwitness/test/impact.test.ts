@@ -56,6 +56,13 @@ describe("analyzeImpact", () => {
     expect(impact.flows).toEqual(["events", "event-detail"]);
     expect(impact.allFlows).toBe(false);
   });
+  it("treats source in any language as code, never as 'no app code changed'", () => {
+    const { dir: py } = makeRepo({ "app.py": "", "templates/events.html": "", "README.md": "" });
+    const api = [{ id: "events-api", path: "/api/events", visit: "api", entry: ["app.py"], before: [] }];
+    expect(analyzeImpact(py, api as never, ["app.py"]).flows).toEqual(["events-api"]);
+    expect(analyzeImpact(py, api as never, ["templates/events.html"]).allFlows).toBe(true);
+    expect(analyzeImpact(py, api as never, ["README.md", "test_app.py", "handler_test.go"]).why).toBe("no app code changed");
+  });
   it("runs every flow for global files", () => {
     expect(analyzeImpact(dir, flows, ["package.json"]).allFlows).toBe(true);
     expect(analyzeImpact(dir, flows, ["next.config.mjs"]).allFlows).toBe(true);

@@ -306,6 +306,21 @@
             "string",
             "null"
           ]
+        },
+        "sqlSource": {
+          "description": "where sql_queries came from; opentelemetry counts the app's database spans",
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pg_stat_statements",
+                "opentelemetry"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

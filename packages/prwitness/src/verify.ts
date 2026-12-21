@@ -8,6 +8,7 @@ import { CoverageRecorder, executedSources, loadCoverageMap, saveCoverageMap } f
 import { changedFiles, type Revision, resolveRef, snapshotWorkingTree } from "./git.js";
 import { analyzeImpact } from "./impact.js";
 import { Measurer } from "./measure.js";
+import { OtelReceiver } from "./otel.js";
 import { connectAdmin, type Prepared, prepare, startServer, workRoot } from "./prepare.js";
 import { progress, stopAll } from "./proc.js";
 import { readProvenance } from "./provenance.js";
@@ -63,6 +64,8 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
   let baseBuild: number | null = null;
   let headBuild: number | null = null;
   let sqlUnavailable: string | null = null;
+  let sqlSource: "pg_stat_statements" | "opentelemetry" | null = null;
+  const receivers: OtelReceiver[] = [];
   let browserVersion = "not started (no flows ran)";
   let postgresVersion: string | null = null;
   let baseLock: string | null = null;
@@ -81,14 +84,23 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
       baseLock = pBase.lockHash;
       headLock = pHead.lockHash;
       progress("starting servers: base A, base B, head");
-      const [a, b, h] = await Promise.all([startServer(pBase, config), startServer(pBase, config), startServer(pHead, config)]);
+      // One receiver per server, so each arm's spans are its own.
+      if (config.otel) receivers.push(...(await Promise.all([0, 1, 2].map(() => OtelReceiver.start()))));
+      // app.env still wins, for example OTEL_EXPORTER_OTLP_PROTOCOL: http/json.
+      const otelEnv = (i: number, name: string) => (receivers[i] ? { ...receivers[i].env(`prwitness-${name}`), ...config.app.env } : {});
+      const [a, b, h] = await Promise.all([
+        startServer(pBase, config, otelEnv(0, "base-a")),
+        startServer(pBase, config, otelEnv(1, "base-b")),
+        startServer(pHead, config, otelEnv(2, "head")),
+      ]);
       await measurer.open();
-      sqlUnavailable = measurer.sqlUnavailable;
+      sqlSource = measurer.sqlUnavailable ? (config.otel ? "opentelemetry" : null) : "pg_stat_statements";
+      sqlUnavailable = sqlSource ? null : measurer.sqlUnavailable;
       postgresVersion = measurer.postgresVersion;
       const targets = {
-        A: { port: a.port, dbName: pBase.dbName },
-        B: { port: b.port, dbName: pBase.dbName },
-        H: { port: h.port, dbName: pHead.dbName },
+        A: { port: a.port, dbName: pBase.dbName, otel: receivers[0] },
+        B: { port: b.port, dbName: pBase.dbName, otel: receivers[1] },
+        H: { port: h.port, dbName: pHead.dbName, otel: receivers[2] },
       };
       // Rotate the order every round so drift (thermal, caches, background load) hits every arm equally.
       const orders = [
@@ -106,13 +118,14 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
         }
         progress(`${flow.id}: ${rounds} rounds done`);
         samples[flow.id] = s;
-        findings.push(...analyzeFlow(flow, s, config.minMs, sqlUnavailable));
+        findings.push(...analyzeFlow(flow, s, config.minMs, sqlUnavailable ?? noSpans(sqlSource, s)));
       }
       browserVersion = measurer.browserVersion;
       if (!loadCoverageMap(repo, base.sha)) await recordCoverageMap(repo, config, pBase, measurer);
     } finally {
       await measurer.close().catch(() => {});
       stopAll();
+      await Promise.all(receivers.map((r) => r.close()));
     }
   }
 
@@ -138,6 +151,7 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
       cpus: cpus().length,
       browser: browserVersion,
       postgres: postgresVersion,
+      sqlSource,
     },
     findings: classified,
     samples,
@@ -178,6 +192,12 @@ async function recordCoverageMap(repo: string, config: Config, p: Prepared, meas
       progress(`could not remove ${tmp}: ${(e as Error).message.split("\n")[0]}`);
     }
   }
+}
+
+/** Traces count queries only if the app sends them. Without a single span the count is unknown, not zero. */
+function noSpans(source: string | null, s: FlowSamples): string | null {
+  if (source !== "opentelemetry" || [...s.A, ...s.B, ...s.H].some((x) => x.sqlQueries !== null)) return null;
+  return "no OpenTelemetry traces received: instrument the app and export OTLP over HTTP (see README, probes.otel)";
 }
 
 /** Authorship is context for a reader, never a reason for a run to fail. */
