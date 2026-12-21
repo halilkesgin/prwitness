@@ -2,10 +2,10 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
-import pg from "pg";
-import { CONFIG_FILE, type Config, UserError } from "./config.js";
+import type { Config } from "./config.js";
 import { checkoutWorktree, type Revision, shortSha } from "./git.js";
-import { errorText, freePort, progress, sh, startDetached, stop, waitForHttp } from "./proc.js";
+import { freePort, progress, sh, startDetached, stop, waitForHttp } from "./proc.js";
+import { connectSql } from "./sql.js";
 
 export type Prepared = {
   role: "base" | "head";
@@ -66,7 +66,7 @@ export async function prepare(repo: string, config: Config, role: "base" | "head
   writeFileSync(stateFile, JSON.stringify(state));
 
   if (config.database && dbName) {
-    await resetDatabase(config.database.adminUrl, dbName);
+    await resetDatabase(config.database, dbName);
     if (config.database.seed) {
       progress(`${role}: ${config.database.seed}`);
       await sh(config.database.seed, dir, env);
@@ -101,27 +101,11 @@ export function withDatabase(url: string, db: string): string {
   return u.toString();
 }
 
-/** Connect to database.admin_url. A refused connection names the server and the setting, not a bare error code. */
-export async function connectAdmin(adminUrl: string): Promise<pg.Client> {
-  const client = new pg.Client({ connectionString: adminUrl });
+async function resetDatabase(database: NonNullable<Config["database"]>, db: string): Promise<void> {
+  const server = await connectSql(database.kind, database.adminUrl);
   try {
-    await client.connect();
-    return client;
-  } catch (e) {
-    await client.end().catch(() => {});
-    const u = new URL(adminUrl);
-    throw new UserError(
-      `could not connect to Postgres at ${u.hostname}:${u.port || 5432} (database.admin_url in ${CONFIG_FILE}): ${errorText(e)}. Is it running?`,
-    );
-  }
-}
-
-async function resetDatabase(adminUrl: string, db: string): Promise<void> {
-  const client = await connectAdmin(adminUrl);
-  try {
-    await client.query(`drop database if exists "${db}" with (force)`);
-    await client.query(`create database "${db}"`);
+    await server.recreateDatabase(db);
   } finally {
-    await client.end();
+    await server.close();
   }
 }

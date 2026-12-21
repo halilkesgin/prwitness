@@ -1,13 +1,11 @@
 import { request as httpRequest } from "node:http";
-import type pg from "pg";
 import type { Browser, Page, Request } from "playwright";
 import { launchChromium } from "./browser.js";
 import type { Flow, Step } from "./config.js";
 import { dbQuery, isDbSpan, type OtelReceiver, type Span } from "./otel.js";
-import { connectAdmin } from "./prepare.js";
 import { redact } from "./redact.js";
-
 import type { Sample } from "./schema.js";
+import { connectSql, type DatabaseKind, type SqlServer } from "./sql.js";
 
 export type { Sample };
 
@@ -88,32 +86,33 @@ export function normalizeRequest(method: string, url: string): string {
 
 export class Measurer {
   private browser: Browser | null = null;
-  private admin: pg.Client | null = null;
+  private sql: SqlServer | null = null;
   sqlUnavailable: string | null = null;
   browserVersion = "not started (only API flows ran)";
-  postgresVersion: string | null = null;
 
-  constructor(private adminUrl?: string) {}
+  constructor(private database?: { kind: DatabaseKind; adminUrl: string }) {}
+
+  /** "postgres 17.2", or null without a database. */
+  get databaseVersion(): string | null {
+    return this.sql?.version ?? null;
+  }
+
+  get sqlSource(): SqlServer["source"] | null {
+    return this.sql && !this.sql.unavailable ? this.sql.source : null;
+  }
 
   async open(): Promise<void> {
-    if (!this.adminUrl) {
+    if (!this.database) {
       this.sqlUnavailable = "no database configured";
       return;
     }
-    this.admin = await connectAdmin(this.adminUrl);
-    const { rows } = await this.admin.query<{ server_version: string }>("show server_version");
-    this.postgresVersion = rows[0]?.server_version ?? null;
-    try {
-      await this.admin.query("create extension if not exists pg_stat_statements");
-      await this.admin.query("select 1 from pg_stat_statements limit 1");
-    } catch {
-      this.sqlUnavailable = "pg_stat_statements is not loaded (add shared_preload_libraries = 'pg_stat_statements')";
-    }
+    this.sql = await connectSql(this.database.kind, this.database.adminUrl);
+    this.sqlUnavailable = this.sql.unavailable;
   }
 
   async close(): Promise<void> {
     await this.browser?.close();
-    await this.admin?.end();
+    await this.sql?.close();
   }
 
   /** Started on the first browser visit, so a run of only API flows never needs Chromium. */
@@ -126,12 +125,13 @@ export class Measurer {
   }
 
   async visit(flow: Flow, target: Target): Promise<Sample> {
-    const dbOid = await this.dbOid(target.dbName);
-    // pg_stat_statements is exact, so traces only count queries when it can't.
-    const otel = dbOid === null ? target.otel : undefined;
+    const counted = !!target.dbName && !!this.sql && !this.sql.unavailable;
+    // The database's own statistics are exact, so traces only count queries when they can't.
+    const otel = counted ? undefined : target.otel;
+    let reset = false;
     // Counting starts here: after before steps, a repeat visit's first load and a navigation's start page.
     const startCounting = async () => {
-      if (dbOid !== null) await this.admin!.query("select pg_stat_statements_reset(0, $1, 0)", [dbOid]);
+      if (counted) reset = await this.sql!.resetCounts(target.dbName!);
       await otel?.reset();
     };
     let sample: Sample;
@@ -139,7 +139,11 @@ export class Measurer {
       await startCounting();
       sample = await requestOnce(flow.path, flow.request, target.port);
     } else sample = await this.browse(flow, target, startCounting);
-    if (dbOid !== null) await this.readSql(sample, dbOid);
+    if (reset) {
+      const rows = await this.sql!.readCounts(target.dbName!);
+      sample.sqlQueries = rows.reduce((sum, r) => sum + r.calls, 0);
+      sample.sqlTop = rows.slice(0, 25);
+    }
     if (otel) countDbSpans(sample, await otel.take(), otel.instrumented);
     return sample;
   }
@@ -239,28 +243,6 @@ export class Measurer {
       await context.close();
     }
     return sample;
-  }
-
-  private async readSql(sample: Sample, dbOid: number): Promise<void> {
-    const { rows } = await this.admin!.query<{ query: string; calls: string }>(
-      `select query, calls from pg_stat_statements
-        where dbid = $1 and query not ilike '%pg_stat_statements%'
-        order by calls desc`,
-      [dbOid],
-    );
-    sample.sqlQueries = rows.reduce((sum, r) => sum + Number(r.calls), 0);
-    sample.sqlTop = rows.slice(0, 25).map((r) => ({ calls: Number(r.calls), query: r.query.replace(/\s+/g, " ").trim().slice(0, 160) }));
-  }
-
-  private oidCache = new Map<string, number>();
-  private async dbOid(name?: string): Promise<number | null> {
-    if (!name || !this.admin || this.sqlUnavailable) return null;
-    const cached = this.oidCache.get(name);
-    if (cached !== undefined) return cached;
-    const { rows } = await this.admin.query<{ oid: number }>("select oid from pg_database where datname = $1", [name]);
-    if (!rows[0]) return null;
-    this.oidCache.set(name, rows[0].oid);
-    return rows[0].oid;
   }
 }
 

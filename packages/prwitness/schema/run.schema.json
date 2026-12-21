@@ -307,6 +307,13 @@
             "null"
           ]
         },
+        "database": {
+          "description": "database server and version, e.g. \"mysql 8.4.3\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "sqlSource": {
           "description": "where sql_queries came from; opentelemetry counts the app's database spans",
           "anyOf": [
@@ -314,6 +321,7 @@
               "type": "string",
               "enum": [
                 "pg_stat_statements",
+                "performance_schema",
                 "opentelemetry"
               ]
             },

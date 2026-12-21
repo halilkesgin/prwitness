@@ -99,7 +99,7 @@ const ConfigSchema = z.strictObject({
   }),
   database: z
     .strictObject({
-      kind: z.literal("postgres"),
+      kind: z.enum(["postgres", "mysql"]),
       admin_url: z.string(),
       url_env: z.string().optional(),
       seed: z.string().optional(),
@@ -139,7 +139,7 @@ export type Flow = {
 export type Config = {
   defaultBase: string;
   app: { install: string; build: string; start: string; healthPath: string; env: Record<string, string> };
-  database?: { adminUrl: string; urlEnv: string; seed?: string };
+  database?: { kind: "postgres" | "mysql"; adminUrl: string; urlEnv: string; seed?: string };
   flows: Flow[];
   /** Receive the app's OpenTelemetry traces and count database spans when pg_stat_statements can't. */
   otel: boolean;
@@ -165,6 +165,7 @@ export function loadConfig(repo: string): Config {
       env: raw.app.env ?? {},
     },
     database: raw.database && {
+      kind: raw.database.kind,
       adminUrl: raw.database.admin_url,
       urlEnv: raw.database.url_env ?? "DATABASE_URL",
       seed: raw.database.seed,

@@ -77,7 +77,7 @@ function configYaml(
   notes: string[],
 ): string {
   const isNext = "next" in deps;
-  const usesPostgres = ["pg", "postgres", "@prisma/client", "drizzle-orm", "@neondatabase/serverless"].some((d) => d in deps);
+  const database = detectDatabase(repo, deps);
   const run = (script: string) => (pm.name === "npm" ? `npm run ${script}` : `${pm.name} run ${script}`);
 
   const flows = isNext ? discoverNextFlows(repo) : [];
@@ -103,23 +103,42 @@ function configYaml(
     "  health_path: /",
     "",
   ];
-  if (usesPostgres) {
+  if (database) {
+    const postgres = database === "postgres";
     if (!scripts.seed) notes.push("No 'seed' script found. Add database.seed so both versions start with the same data.");
     lines.push(
-      "# Each version gets its own fresh database on this server. pg_stat_statements must be loaded to count queries.",
+      postgres
+        ? "# Each version gets its own fresh database on this server. pg_stat_statements must be loaded to count queries."
+        : "# Each version gets its own fresh database on this server. performance_schema must be on (the default) to count queries.",
       "database:",
-      "  kind: postgres",
-      "  admin_url: postgres://postgres@localhost:5432/postgres",
+      `  kind: ${database}`,
+      `  admin_url: ${postgres ? "postgres://postgres@localhost:5432/postgres" : "mysql://root@localhost:3306/"}`,
       "  url_env: DATABASE_URL",
       `  ${scripts.seed ? `seed: ${run("seed")}` : "# seed: npm run seed"}`,
       "",
     );
-    notes.push("Check database.admin_url in .prwitness/config.yaml points at a local Postgres you can create databases on.");
+    notes.push(
+      `Check database.admin_url in .prwitness/config.yaml points at a local ${postgres ? "Postgres" : "MySQL"} you can create databases on.`,
+    );
   }
   lines.push("# A flow is one page visit, measured until the 'ready' selector appears.", "flows:");
   for (const f of flows) lines.push(`  - id: ${f.id}`, `    path: ${f.path}`, `    ready: '${f.ready}'`);
   lines.push("", "runs:", "  rounds: 15", "  warmup: 2", "");
   return lines.join("\n");
+}
+
+/** The app's database from its drivers, or from Prisma's provider when an ORM could talk to either. */
+export function detectDatabase(repo: string, deps: Record<string, string>): "postgres" | "mysql" | null {
+  const has = (names: string[]) => names.some((d) => d in deps);
+  if (has(["pg", "postgres", "@neondatabase/serverless", "@vercel/postgres"])) return "postgres";
+  if (has(["mysql2", "mysql", "@planetscale/database"])) return "mysql";
+  if (!has(["@prisma/client", "drizzle-orm"])) return null;
+  const prisma = join(repo, "prisma", "schema.prisma");
+  const provider = existsSync(prisma)
+    ? /provider\s*=\s*"(\w+)"/.exec(readFileSync(prisma, "utf8").split("datasource")[1] ?? "")?.[1]
+    : null;
+  // SQLite has no server to ask: its queries are counted through OpenTelemetry (probes.otel) instead.
+  return provider === "mysql" ? "mysql" : provider === "sqlite" ? null : "postgres";
 }
 
 function discoverNextFlows(repo: string): Array<{ id: string; path: string; ready: string }> {

@@ -2,16 +2,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { connectAdmin, hashLockfile } from "../src/prepare.js";
+import { hashLockfile } from "../src/prepare.js";
 import { errorText } from "../src/proc.js";
-
-describe("connectAdmin", () => {
-  it("names the server and the setting when nothing listens", async () => {
-    await expect(connectAdmin("postgres://postgres@127.0.0.1:1/postgres")).rejects.toThrow(
-      /could not connect to Postgres at 127\.0\.0\.1:1 \(database\.admin_url in \.prwitness\/config\.yaml\): .*ECONNREFUSED.*Is it running\?/,
-    );
-  });
-});
 
 describe("errorText", () => {
   it("uses the first inner error when the message is empty", () => {

@@ -96,8 +96,9 @@ export const RunRecordSchema = z.object({
     cpus: z.number(),
     browser: z.string(),
     postgres: z.string().nullable(),
+    database: z.string().nullable().optional().describe('database server and version, e.g. "mysql 8.4.3"'),
     sqlSource: z
-      .enum(["pg_stat_statements", "opentelemetry"])
+      .enum(["pg_stat_statements", "performance_schema", "opentelemetry"])
       .nullable()
       .optional()
       .describe("where sql_queries came from; opentelemetry counts the app's database spans"),

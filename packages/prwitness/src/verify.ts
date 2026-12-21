@@ -9,11 +9,12 @@ import { changedFiles, type Revision, resolveRef, snapshotWorkingTree } from "./
 import { analyzeImpact } from "./impact.js";
 import { Measurer } from "./measure.js";
 import { OtelReceiver } from "./otel.js";
-import { connectAdmin, type Prepared, prepare, startServer, workRoot } from "./prepare.js";
+import { type Prepared, prepare, startServer, workRoot } from "./prepare.js";
 import { progress, stopAll } from "./proc.js";
 import { readProvenance } from "./provenance.js";
 import { RUN_SCHEMA, type RunRecord } from "./report.js";
 import { assessRisk } from "./risk.js";
+import { connectSql } from "./sql.js";
 import { saveRun } from "./store.js";
 
 export type VerifyOptions = {
@@ -64,18 +65,18 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
   let baseBuild: number | null = null;
   let headBuild: number | null = null;
   let sqlUnavailable: string | null = null;
-  let sqlSource: "pg_stat_statements" | "opentelemetry" | null = null;
+  let sqlSource: "pg_stat_statements" | "performance_schema" | "opentelemetry" | null = null;
   const receivers: OtelReceiver[] = [];
   let browserVersion = "not started (no flows ran)";
-  let postgresVersion: string | null = null;
+  let databaseVersion: string | null = null;
   let baseLock: string | null = null;
   let headLock: string | null = null;
 
   if (flows.length) {
-    const measurer = new Measurer(config.database?.adminUrl);
+    const measurer = new Measurer(config.database);
     if (flows.some((f) => f.visit !== "api")) await ensureChromium();
     // Fail before minutes of installs and builds, not after.
-    if (config.database) await (await connectAdmin(config.database.adminUrl)).end();
+    if (config.database) await (await connectSql(config.database.kind, config.database.adminUrl)).close();
     try {
       const pBase = await prepare(repo, config, "base", base);
       const pHead = await prepare(repo, config, "head", head);
@@ -94,9 +95,9 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
         startServer(pHead, config, otelEnv(2, "head")),
       ]);
       await measurer.open();
-      sqlSource = measurer.sqlUnavailable ? (config.otel ? "opentelemetry" : null) : "pg_stat_statements";
+      sqlSource = measurer.sqlSource ?? (config.otel ? "opentelemetry" : null);
       sqlUnavailable = sqlSource ? null : measurer.sqlUnavailable;
-      postgresVersion = measurer.postgresVersion;
+      databaseVersion = measurer.databaseVersion;
       const targets = {
         A: { port: a.port, dbName: pBase.dbName, otel: receivers[0] },
         B: { port: b.port, dbName: pBase.dbName, otel: receivers[1] },
@@ -150,7 +151,8 @@ export async function verify(repo: string, opts: VerifyOptions): Promise<RunReco
       arch: process.arch,
       cpus: cpus().length,
       browser: browserVersion,
-      postgres: postgresVersion,
+      postgres: databaseVersion?.startsWith("postgres ") ? databaseVersion.slice(9) : null,
+      database: databaseVersion,
       sqlSource,
     },
     findings: classified,

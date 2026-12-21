@@ -100,7 +100,7 @@ app:
   env: {}                            # extra env vars for build and start
 
 database:                            # optional; without it SQL is reported as N/A
-  kind: postgres
+  kind: postgres                     # or mysql (admin_url: mysql://root@localhost:3306/)
   admin_url: postgres://postgres@localhost:5432/postgres
   url_env: DATABASE_URL              # PRWitness sets this to each version's own database
   seed: npm run seed
@@ -157,7 +157,9 @@ Errors point at the line: `.prwitness/config.yaml:3 app: Unrecognized key: "buld
 
 **APIs and backends without a page.** `visit: api` sends one HTTP request on a new connection, with no browser. `ready_ms` is the time until the whole response body has arrived and `ttfb_ms` the time until its headers. SQL queries are counted as for pages. `hydration_ms` and `console_errors` are N/A, and a 4xx or 5xx response fails the visit. Because nothing runs in a browser, this works for a server in any language: set `app.start` to how you run it (`uvicorn app:app --port $PORT`, `go run . -addr :$PORT`) and `flows[].entry` to the files that handle the route. A run of only API flows never starts Chromium. In a Next.js app, the `route.ts` handler for the path is found the same way as a page.
 
-**Any language, any database: OpenTelemetry.** Without Postgres, `sql_queries` can come from the app's own traces. With `probes: { otel: true }`, PRWitness starts a small OTLP/HTTP receiver for each server and points the app at it through the standard variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, a 20 ms batch delay). Every span with `db.system` or `db.system.name` counts as one query, grouped by `db.query.text` or `db.statement`. So MySQL, SQLite, MongoDB and others are counted, in any language whose OpenTelemetry SDK exports OTLP over HTTP (protobuf or JSON). The app has to be instrumented, for example `opentelemetry-instrument python app.py` with the database instrumentation installed. If no trace arrives at all, `sql_queries` is N/A with that reason, never 0. Counting starts at the same point as for Postgres, after `before` steps. When Postgres with `pg_stat_statements` is configured, it is used instead, because it is exact. `report --format json` records which source was used (`env.sqlSource`). Variables in `app.env` override the ones PRWitness sets.
+**MySQL.** With `database.kind: mysql`, each version gets its own database on that server, as with Postgres, and statements are counted from `performance_schema.events_statements_summary_by_digest`, which MySQL 8 keeps by default. The evidence shows MySQL's normalized text (``SELECT `name` FROM `venues` WHERE `id` = ?``). `init` picks MySQL when the app uses `mysql2`, `mysql` or a Prisma `mysql` datasource. SQLite has no server to ask, so its queries are counted through OpenTelemetry (next paragraph).
+
+**Any language, any database: OpenTelemetry.** Without a Postgres or MySQL server to ask, `sql_queries` can come from the app's own traces. With `probes: { otel: true }`, PRWitness starts a small OTLP/HTTP receiver for each server and points the app at it through the standard variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, a 20 ms batch delay). Every span with `db.system` or `db.system.name` counts as one query, grouped by `db.query.text` or `db.statement`. So MySQL, SQLite, MongoDB and others are counted, in any language whose OpenTelemetry SDK exports OTLP over HTTP (protobuf or JSON). The app has to be instrumented, for example `opentelemetry-instrument python app.py` with the database instrumentation installed. If no trace arrives at all, `sql_queries` is N/A with that reason, never 0. Counting starts at the same point as for Postgres, after `before` steps. When a Postgres or MySQL database is configured, its own counts are used instead, because they are exact. `report --format json` records which source was used (`env.sqlSource`). Variables in `app.env` override the ones PRWitness sets.
 
 ## Intents
 
@@ -314,7 +316,7 @@ The output is built for small context windows. A passing run is two lines. A fai
 - The coverage map covers server code. Code that only runs in the browser is traced by imports alone.
 - A flow measures one page load or one click. Steps before it (a login, a filled form) are supported but not timed. Timing a sequence of several actions is not supported yet.
 - In-app navigations have no TTFB or hydration, so those metrics are N/A for `visit: navigate`. API flows have no hydration or console.
-- SQL counting needs Postgres with `pg_stat_statements`, or an app instrumented with OpenTelemetry (`probes.otel`). Some instrumentations miss calls: Python's `sqlite3` one traces cursor queries but not the `connection.execute` shortcut.
+- SQL counting needs Postgres with `pg_stat_statements`, MySQL 8+ with `performance_schema` (on by default), or an app instrumented with OpenTelemetry (`probes.otel`). Some instrumentations miss calls: Python's `sqlite3` one traces cursor queries but not the `connection.execute` shortcut.
 - `hydration_ms` (visible → interactive) needs React; on other pages it is N/A. It is timed from React's commit, not from event handlers.
 - Results depend on the machine. CI runners are noisier than laptops; the noise band adapts, but small changes may go undetected. Measured: server delays of 5 ms on a laptop and 10 ms on a GitHub runner were caught every time, with no false positives in 15 no-change runs ([detection limit](docs/detection-limit.md)).
 
