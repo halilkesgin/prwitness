@@ -3,7 +3,7 @@
 **Your agent wrote the code. PRWitness shows what it actually changed.**
 
 [![CI](https://github.com/halilkesgin/prwitness/actions/workflows/ci.yml/badge.svg)](https://github.com/halilkesgin/prwitness/actions/workflows/ci.yml)
-![Status: pre-release](https://img.shields.io/badge/status-pre--release-orange)
+[![npm](https://img.shields.io/npm/v/prwitness)](https://www.npmjs.com/package/prwitness)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 PRWitness runs your app's **base** and **head** versions side by side, visits the pages a change can affect, and reports what changed in **real behavior**: page time, SQL queries, network requests and errors. It then checks those changes against what the change was **meant** to do.
