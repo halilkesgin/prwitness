@@ -22,6 +22,9 @@ export function makeRepo(files: Record<string, string>): {
     }
   };
   git("init", "-q", "-b", "main");
+  // No background gc or maintenance: it creates and deletes lock files under .git while a test inspects it.
+  git("config", "maintenance.auto", "false");
+  git("config", "gc.auto", "0");
   write(files);
   git("add", "-A");
   git("commit", "-qm", "init");
