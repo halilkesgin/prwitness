@@ -41,6 +41,8 @@ expect "signed-in flow is measured"  0 'account sql_queries \+10'               
 # The JSON endpoint is measured without a browser: same N+1 (50 events).
 expect "API flow is measured"        0 'events-api sql_queries \+50'                      -- report --format agent
 expect "protected flow contradicts"  1 'event-detail ready_ms .* contradicts'             -- verify --head protected-flow --intent .prwitness/intents/events-pagination.yaml --rounds "$ROUNDS"
+# An evaluation scores that attempt: it changed a flow the intent protects.
+expect "score judges the attempt"    0 '^regressed · .*contradicting'                     -- score
 # Finding IDs depend on which metrics changed, so look the SQL finding up instead of assuming its number.
 sql_id="$(cd "$REPO" && $CLI report --format agent | awk '/sql_queries/ { print $1; exit }')"
 expect "show explains a finding"     0 'sqlAdded'                                         -- show "${sql_id:-F0}"

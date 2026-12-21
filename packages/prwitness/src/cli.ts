@@ -11,6 +11,7 @@ import { init } from "./init.js";
 import { errorText } from "./proc.js";
 import { type RunRecord, renderAgent, renderFinding, renderMarkdown } from "./report.js";
 import { runJsonSchema } from "./schema.js";
+import { renderScore, scoreRun } from "./score.js";
 import { loadRun } from "./store.js";
 import { verify } from "./verify.js";
 
@@ -106,6 +107,18 @@ program
   .action((opts: { run?: string; format: string }) => {
     const repo = repoRoot(process.cwd());
     console.log(render(loadRun(repo, opts.run && resolve(opts.run)), opts.format));
+  });
+
+program
+  .command("score")
+  .description("judge agent attempts from run records: verified, incomplete, regressed or unverified (for evaluations)")
+  .argument("[runs...]", "run JSON files (default: .prwitness/runs/latest.json)")
+  .addOption(new Option("--format <format>", "output format").choices(["text", "json"]).default("text"))
+  .action((files: string[], opts: { format: string }) => {
+    const repo = repoRoot(process.cwd());
+    const runs = files.length ? files.map((f) => loadRun(repo, resolve(f))) : [loadRun(repo)];
+    // JSON Lines: one score per run, so a lab can append the scores of many attempts to one file.
+    for (const s of runs.map(scoreRun)) console.log(opts.format === "json" ? JSON.stringify(s) : renderScore(s));
   });
 
 program

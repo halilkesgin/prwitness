@@ -304,6 +304,28 @@ The skills call `npx prwitness`, so the project still needs a `.prwitness/config
 
 The output is built for small context windows. A passing run is two lines. A failing run is one line per finding, and raw evidence stays on disk until an agent asks for it with `prwitness show <id>`.
 
+## Evaluating agents
+
+`prwitness score` judges an agent's attempt from its run record, for labs and teams comparing agents or prompts. Give every task an intent, let the agent work, run `verify --intent`, then score:
+
+```bash
+prwitness score                                   # the last run
+prwitness score runs/*.json --format json >> scores.jsonl   # one JSON line per attempt
+```
+
+```
+regressed · intent 100% met · 2 unexpected · 3f9c2a1 (2026-12-21T10-02-11-512Z) · F1 F2 F3
+```
+
+| Outcome      | Meaning                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `verified`   | Every expected change happened and nothing else changed. No failing flows, no edited test assertions |
+| `incomplete` | Nothing broke, but an expected change didn't happen                                              |
+| `regressed`  | A protected flow changed, something changed that the intent didn't mention, head runs failed, or test assertions were edited |
+| `unverified` | No intent, or nothing was measured                                                               |
+
+`intentMet` is the share of intent checks the evidence satisfies. The score reads only the run record, so the same run always gets the same score, and every count lists the finding ids behind it for `prwitness show`. It judges behavior, not code: pair it with the task's own tests.
+
 ## What it is not
 
 - **Not product analytics.** It never watches real users or production traffic.
