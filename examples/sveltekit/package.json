@@ -1,0 +1,21 @@
+{
+  "name": "prwitness-example-sveltekit",
+  "private": true,
+  "type": "module",
+  "description": "Example app for PRWitness: a server-rendered SvelteKit + Postgres events list with a JSON endpoint.",
+  "scripts": {
+    "build": "vite build",
+    "start": "node build",
+    "seed": "node scripts/seed.mjs"
+  },
+  "dependencies": {
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@sveltejs/adapter-node": "6.0.7",
+    "@sveltejs/kit": "3.5.3",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "svelte": "5.63.0",
+    "vite": "8.4.5"
+  }
+}

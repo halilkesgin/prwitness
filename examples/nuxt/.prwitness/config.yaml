@@ -1,0 +1,32 @@
+# PRWitness configuration for the Nuxt example. See the Configuration section of the PRWitness README.
+version: 1
+default_base: main
+
+app:
+  install: npm ci
+  build: npm run build
+  start: node .output/server/index.mjs # listens on $PORT
+  health_path: /
+  env:
+    NUXT_TELEMETRY_DISABLED: "1"
+
+# Each version gets its own fresh database on this server. pg_stat_statements must be loaded to count queries.
+database:
+  kind: postgres
+  admin_url: postgres://postgres@localhost:54329/postgres # scripts/dev-postgres.sh
+  url_env: DATABASE_URL
+  seed: npm run seed
+
+# Outside Next.js, `entry` names the files behind each flow, so impact analysis works before the first coverage map.
+flows:
+  - id: events
+    path: /events
+    entry: [app/pages/events.vue, server/api/events.get.js]
+  - id: events-api # the JSON endpoint behind the page: one HTTP request, no browser
+    path: /api/events
+    visit: api
+    entry: [server/api/events.get.js]
+
+runs:
+  rounds: 15
+  warmup: 2

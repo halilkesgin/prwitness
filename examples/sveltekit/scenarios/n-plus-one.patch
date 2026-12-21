@@ -1,0 +1,29 @@
+diff --git a/src/lib/events.js b/src/lib/events.js
+index 992adf5..254813c 100644
+--- a/src/lib/events.js
++++ b/src/lib/events.js
+@@ -5,12 +5,16 @@ globalThis.__eventsPool ??= new pg.Pool({ connectionString: process.env.DATABASE
+ const pool = globalThis.__eventsPool;
+ 
+ export async function getEvents(limit = 50) {
+-  const { rows } = await pool.query(
+-    `select e.id, e.title, v.name as venue_name, v.city
+-       from events e join venues v on v.id = e.venue_id
+-      order by e.starts_at, e.id
+-      limit $1`,
+-    [limit],
+-  );
+-  return rows;
++  const { rows } = await pool.query(`select id, title, venue_id from events order by starts_at, id limit $1`, [limit]);
++  const result = [];
++  for (const row of rows) {
++    const venue = await getVenue(row.venue_id); // N+1: one query per event
++    result.push({ id: row.id, title: row.title, venue_name: venue.name, city: venue.city });
++  }
++  return result;
++}
++
++async function getVenue(id) {
++  const { rows } = await pool.query(`select name, city from venues where id = $1`, [id]);
++  return rows[0];
+ }

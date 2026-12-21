@@ -69,9 +69,18 @@ prwitness verify --head protected-flow --intent .prwitness/intents/events-pagina
 
 Or make your own change in `.dev/events-app` and run `prwitness verify`. Without `--head`, PRWitness measures your **working tree**, uncommitted changes included, without touching your index or branch.
 
+**Other frameworks.** The same events app, with an N+1 scenario branch, also exists for [Express](examples/express) (server-rendered HTML), [React with Vite](examples/react-vite) and [Vue with Vite](examples/vue-vite) (single-page apps on a small API), [Nuxt](examples/nuxt) and [SvelteKit](examples/sveltekit) (server-rendered). Each has a page flow and a `visit: api` flow, and its `.prwitness/config.yaml` shows that framework's build and start commands and the `entry` files impact analysis needs outside Next.js:
+
+```bash
+EXAMPLE=sveltekit scripts/example-repo.sh     # creates .dev/sveltekit
+cd .dev/sveltekit && prwitness verify --head n-plus-one
+```
+
+`npm run e2e:examples` checks all five: no false alarm on an unchanged branch, and the N+1 caught on the page and on the API.
+
 ## Using it in your app
 
-Requirements today: a Next.js App Router app, `npm`/`pnpm`/`yarn`/`bun`, and (for SQL counts) a Postgres you can create databases on, with `pg_stat_statements` in `shared_preload_libraries`.
+Requirements today: a web app that starts with a command and listens on `$PORT` (Next.js App Router is found automatically; for other frameworks see the examples above), `npm`/`pnpm`/`yarn`/`bun`, and, for SQL counts, a Postgres (with `pg_stat_statements` in `shared_preload_libraries`) or MySQL 8 server you can create databases on, or an app instrumented with OpenTelemetry.
 
 ```bash
 cd your-app
@@ -346,7 +355,7 @@ regressed · intent 100% met · 2 unexpected · 3f9c2a1 (2026-12-21T10-02-11-512
 
 ## Limitations
 
-- Next.js App Router only, for now. Other frameworks work if you set `flows[].entry` (or after the first run records the coverage map), but finding pages by URL is Next.js-aware.
+- Finding a flow's source files by URL is Next.js-aware only. Other frameworks work (see the Express, Vite, Nuxt and SvelteKit examples) with `flows[].entry`, or once the first run has recorded the coverage map. `hydration_ms` needs React.
 - The coverage map covers server code. Code that only runs in the browser is traced by imports alone.
 - A flow measures one page load or one click. Steps before it (a login, a filled form) are supported but not timed. Timing a sequence of several actions is not supported yet.
 - In-app navigations have no TTFB or hydration, so those metrics are N/A for `visit: navigate`. API flows have no hydration or console.
