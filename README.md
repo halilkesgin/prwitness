@@ -96,6 +96,8 @@ npx prwitness init
 
 ## Configuration
 
+`init` reads `packageManager` from `package.json` for npm, pnpm, Yarn and Bun, then falls back to lockfiles. Yarn 2 and later use `--immutable`. Yarn 1 keeps `--frozen-lockfile`. With only a Yarn lockfile, `.yarnrc.yml` signals modern Yarn.
+
 `.prwitness/config.yaml`:
 
 ```yaml

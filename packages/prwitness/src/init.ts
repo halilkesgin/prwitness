@@ -9,7 +9,11 @@ const SKILLS_SRC = fileURLToPath(new URL("../skills", import.meta.url));
 const AGENT_SKILL_DIRS = [".claude/skills", ".agents/skills"]; // Claude Code; Codex and other Agent Skills clients
 const AGENTS_MARKER = "<!-- prwitness -->";
 
-export type InitResult = { written: string[]; skipped: string[]; notes: string[] };
+export type InitResult = {
+  written: string[];
+  skipped: string[];
+  notes: string[];
+};
 
 export function init(repo: string, opts: { force?: boolean }): InitResult {
   const written: string[] = [];
@@ -18,12 +22,13 @@ export function init(repo: string, opts: { force?: boolean }): InitResult {
   const pkgFile = join(repo, "package.json");
   if (!existsSync(pkgFile)) throw new UserError("no package.json here. PRWitness currently supports Node.js web apps (Next.js first).");
   const pkg = JSON.parse(readFileSync(pkgFile, "utf8")) as {
+    packageManager?: string;
     scripts?: Record<string, string>;
     dependencies?: Record<string, string>;
     devDependencies?: Record<string, string>;
   };
   const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-  const pm = packageManager(repo);
+  const pm = packageManager(repo, pkg.packageManager);
   const base = defaultBranch(repo);
   const command = invocation();
 
@@ -179,12 +184,27 @@ function discoverNextFlows(repo: string): Array<{ id: string; path: string; read
 
 type PackageManager = { name: string; install: string };
 
-function packageManager(repo: string): PackageManager {
-  if (existsSync(join(repo, "pnpm-lock.yaml"))) return { name: "pnpm", install: "pnpm install --frozen-lockfile" };
-  if (existsSync(join(repo, "yarn.lock"))) return { name: "yarn", install: "yarn install --frozen-lockfile" };
-  if (existsSync(join(repo, "bun.lock")) || existsSync(join(repo, "bun.lockb")))
-    return { name: "bun", install: "bun install --frozen-lockfile" };
-  return { name: "npm", install: existsSync(join(repo, "package-lock.json")) ? "npm ci" : "npm install" };
+function packageManager(repo: string, field?: string): PackageManager {
+  const has = (file: string) => existsSync(join(repo, file));
+  const declared = typeof field === "string" ? /^(npm|pnpm|yarn|bun)@(.+)$/.exec(field) : null;
+  const name =
+    declared?.[1] ?? (has("pnpm-lock.yaml") ? "pnpm" : has("yarn.lock") ? "yarn" : has("bun.lock") || has("bun.lockb") ? "bun" : "npm");
+  if (name === "yarn") {
+    const major = declared?.[2]?.match(/^\d+(?=\.|$)/)?.[0];
+    const berry = major ? Number(major) >= 2 : has(".yarnrc.yml");
+    return {
+      name,
+      install: berry ? "yarn install --immutable" : "yarn install --frozen-lockfile",
+    };
+  }
+  if (name === "pnpm" || name === "bun") {
+    const locked = name === "pnpm" ? has("pnpm-lock.yaml") : has("bun.lock") || has("bun.lockb");
+    return { name, install: locked ? `${name} install --frozen-lockfile` : `${name} install` };
+  }
+  return {
+    name: "npm",
+    install: has("package-lock.json") ? "npm ci" : "npm install",
+  };
 }
 
 function defaultBranch(repo: string): string {
