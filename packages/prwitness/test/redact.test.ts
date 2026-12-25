@@ -16,6 +16,18 @@ describe("redact", () => {
     expect(redact(input)).toBe(expected);
   });
 
+  it.each(["AKIA" + "A1".repeat(8), "ASIA" + "B2".repeat(8), "xoxb-" + "123-abc", "xoxp-" + "456-def", "AIza" + "a".repeat(34) + "-"])(
+    "masks known key formats consistently: %s",
+    (key) => {
+      expect(redact(`failed (${key}), retry ${key}`)).toBe("failed ([secret]), retry [secret]");
+    },
+  );
+
+  it("leaves ordinary words and incomplete prefixes alone", () => {
+    const text = "ASIAN AKIA123 xoxb- AIzaShort";
+    expect(redact(text)).toBe(text);
+  });
+
   it("leaves ordinary error text alone", () => {
     const text = "TypeError: Cannot read properties of undefined (reading 'map') at EventsList (page.tsx:12:5)";
     expect(redact(text)).toBe(text);

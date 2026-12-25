@@ -16,6 +16,10 @@ const RULES: Array<[RegExp, string]> = [
     "$1[redacted]",
   ],
   [/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, "[email]"],
+  // Known cloud credentials can be shorter than the catch-all threshold or end in a dash.
+  [/\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/g, "[secret]"],
+  [/\bxox[bp]-[A-Za-z0-9_-]+/g, "[secret]"],
+  [/\bAIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g, "[secret]"],
   // Card-like numbers: 13–19 digits, optionally grouped by spaces or dashes.
   [/\b\d(?:[ -]?\d){12,18}\b/g, "[number]"],
   // Long opaque strings (API keys, hashes in messages) that the rules above didn't catch.
