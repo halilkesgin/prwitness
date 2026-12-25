@@ -126,13 +126,18 @@ program
   .description("show which flows a change affects, without running anything")
   .option("--base <ref>", "base git ref (default: config default_base)")
   .option("--head <ref>", "head git ref (default: current working tree)")
-  .action((opts: { base?: string; head?: string }) => {
+  .addOption(new Option("--format <format>", "output format").choices(["text", "json"]).default("text"))
+  .action((opts: { base?: string; head?: string; format: string }) => {
     const repo = repoRoot(process.cwd());
     const config = loadConfig(repo);
     const base = resolveRef(repo, opts.base ?? config.defaultBase);
     const head = opts.head ? resolveRef(repo, opts.head) : snapshotWorkingTree(repo).sha;
     const changed = changedFiles(repo, base, head);
     const impact = analyzeImpact(repo, config.flows, changed, loadCoverageMap(repo, base));
+    if (opts.format === "json") {
+      console.log(JSON.stringify({ changed, ...impact }));
+      return;
+    }
     console.log(`changed: ${changed.join(", ") || "nothing"}`);
     console.log(`flows: ${impact.flows.join(", ") || "none"} (${impact.why})`);
     for (const [flow, file] of Object.entries(impact.reason)) console.log(`  ${flow} ← ${file}`);

@@ -249,7 +249,7 @@ tiers:
 | `prwitness show <id> [--lines n]`                                                                                                | Evidence for one finding of the last run                   |
 | `prwitness report [--format md\|agent\|json]`                                                                                    | Print the last run again                                   |
 | `prwitness schema`                                                                                                               | JSON Schema of run records                                 |
-| `prwitness impact [--base ref] [--head ref]`                                                                                     | Which flows a change affects, without running anything     |
+| `prwitness impact [--base ref] [--head ref] [--format text/json]`                                                                | Which flows a change affects, without running anything     |
 | `prwitness intent check <file>`                                                                                                  | Validate an intent file                                    |
 
 Progress messages appear only in an interactive terminal. Set `PRWITNESS_VERBOSE=1` to force them and `PRWITNESS_DEBUG=1` for stack traces. Worktrees and build caches live in `~/.cache/prwitness` (`PRWITNESS_CACHE_DIR` to change). Set `PRWITNESS_NO_BROWSER_DOWNLOAD=1` to turn off the automatic Chromium download; PRWitness then prints the exact install command instead.
